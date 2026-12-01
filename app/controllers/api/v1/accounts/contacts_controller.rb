@@ -84,7 +84,7 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
 
   def create
     ActiveRecord::Base.transaction do
-      @contact = Current.account.contacts.new(permitted_params.except(:avatar_url))
+      @contact = Current.account.contacts.new(permitted_params.except(:avatar_url, :name_if_placeholder))
       @contact.save!
       @contact_inbox = build_contact_inbox
       process_avatar_from_url
@@ -92,8 +92,11 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   end
 
   def update
-    @contact.assign_attributes(contact_update_params)
-    @contact.save!
+    @contact.transaction do
+      @contact.update!(contact_update_params)
+      identity = permitted_params[:name_if_placeholder]
+      Contacts::PlaceholderName.replace!(@contact, identity[:name], email: identity[:email]) if identity
+    end
     process_avatar_from_url
   end
 
@@ -171,7 +174,8 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   end
 
   def permitted_params
-    params.permit(:name, :identifier, :email, :phone_number, :avatar, :blocked, :avatar_url, additional_attributes: {}, custom_attributes: {})
+    params.permit(:name, :identifier, :email, :phone_number, :avatar, :blocked, :avatar_url,
+                  name_if_placeholder: [:email, :name], additional_attributes: {}, custom_attributes: {})
   end
 
   def contact_custom_attributes
@@ -187,7 +191,7 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   end
 
   def contact_update_params
-    permitted_params.except(:custom_attributes, :avatar_url)
+    permitted_params.except(:custom_attributes, :avatar_url, :name_if_placeholder)
                     .merge({ custom_attributes: contact_custom_attributes })
                     .merge({ additional_attributes: contact_additional_attributes })
   end

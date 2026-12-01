@@ -10,6 +10,10 @@ module MailboxHelper
     source_id = sanitize_mailbox_value(processed_mail.message_id)
     return if @conversation.messages.find_by(source_id: source_id).present?
 
+    unless processed_mail.auto_reply?
+      Contacts::PlaceholderName.replace!(@conversation.contact, sanitize_mailbox_value(processed_mail.sender_name(match_original: true)),
+                                         email: sanitize_mailbox_value(processed_mail.original_sender))
+    end
     @message = @conversation.messages.create!(sanitized_message_attributes(source_id))
   end
 

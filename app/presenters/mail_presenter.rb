@@ -144,22 +144,21 @@ class MailPresenter < SimpleDelegator
     Array.wrap(@mail.reply_to.presence || @mail.from).map(&:downcase)
   end
 
-  def sender_name
-    parse_mail_address((@mail[:reply_to] || @mail[:from]).value)&.name
+  def sender_name(match_original: false)
+    return parse_mail_address((@mail[:reply_to] || @mail[:from])&.value)&.name unless match_original
+
+    senders = sender_header_addresses
+    senders.select { |sender| sender.address.casecmp?(senders.first.address) }.filter_map { |sender| sender.name.presence }.first
   end
 
   def original_sender
-    sender_addresses.first
+    sender_header_addresses.first&.address
   end
 
   # FRESHDESK-SKIN: every address the mail claims to come from, Reply-To first.
   # PayPal sends from service@paypal.com with Reply-To set to the payer.
   def sender_addresses
-    [
-      @mail[:reply_to]&.value,
-      @mail['X-Original-Sender']&.value,
-      @mail[:from]&.value
-    ].filter_map { |email| parse_mail_address(email)&.address }
+    sender_header_addresses.filter_map(&:address)
   end
 
   def headers_data
@@ -201,6 +200,11 @@ class MailPresenter < SimpleDelegator
   end
 
   private
+
+  def sender_header_addresses
+    headers = [@mail[:reply_to], @mail['X-Original-Sender'], @mail[:from]]
+    headers.filter_map { |header| parse_mail_address(header&.value) }.select { |sender| sender.address.present? }
+  end
 
   def parse_mail_address(email)
     return if email.blank?
