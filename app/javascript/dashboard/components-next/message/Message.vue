@@ -43,6 +43,7 @@ import FormBubble from './bubbles/Form.vue';
 import VoiceCallBubble from './bubbles/VoiceCall.vue';
 
 import MessageError from './MessageError.vue';
+import AttachmentWithAction from './AttachmentWithAction.vue';
 import ContextMenu from 'dashboard/modules/conversations/components/MessageContextMenu.vue';
 import { useBranding } from 'shared/composables/useBranding';
 
@@ -384,6 +385,14 @@ const shouldShowContextMenu = computed(() => {
   return !props.contentAttributes?.isUnsupported;
 });
 
+const standaloneAttachment = computed(() =>
+  [ImageBubble, FileBubble, AudioBubble, VideoBubble].includes(
+    componentToRender.value
+  )
+    ? props.attachments[0]
+    : null
+);
+
 const isBubble = computed(() => {
   return props.messageType !== MESSAGE_TYPES.ACTIVITY;
 });
@@ -603,7 +612,9 @@ provideMessageContext({
         }"
         @contextmenu="openContextMenu($event)"
       >
-        <Component :is="componentToRender" />
+        <AttachmentWithAction :attachment="standaloneAttachment">
+          <Component :is="componentToRender" />
+        </AttachmentWithAction>
       </div>
       <MessageError
         v-if="contentAttributes.externalError"

@@ -123,6 +123,7 @@ class Attachment < ApplicationRecord
 
   def file_metadata
     metadata = {
+      filename: file.filename.to_s,
       extension: extension,
       content_type: file.content_type,
       data_url: file_url,

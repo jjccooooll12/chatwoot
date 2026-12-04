@@ -9,6 +9,7 @@ import { useIsMobile } from 'dashboard/composables/useIsMobile';
 // components
 import ReplyBox from './ReplyBox.vue';
 import MessageList from 'next/message/MessageList.vue';
+import { ConversationAttachmentComposer } from 'next/message/provider';
 import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import ConversationLabelSuggestion from './conversation/LabelSuggestion.vue';
 import Banner from 'dashboard/components/ui/Banner.vue';
@@ -77,6 +78,8 @@ export default {
     const conversationPanelRef = ref(null);
     const resizableEditorWrapperRef = ref(null);
     const replyBoxRef = ref(null);
+    // The ticket composer stays hidden until the agent starts a draft.
+    const composerOpen = ref(false);
     const sendAsEmailDialogRef = ref(null);
     const messagesViewRef = useTemplateRef('messagesViewRef');
     const topBannerRef = useTemplateRef('topBannerRef');
@@ -91,6 +94,17 @@ export default {
     } = useLabelSuggestions();
 
     provide('contextMenuElementTarget', conversationPanelRef);
+    provide(ConversationAttachmentComposer, {
+      canAttach: conversationId =>
+        composerOpen.value &&
+        replyBoxRef.value?.canReuseConversationAttachment(conversationId),
+      isAttached: id => replyBoxRef.value?.hasReusedAttachment(id),
+      attach: (attachment, conversationId) =>
+        replyBoxRef.value?.reuseConversationAttachment(
+          attachment,
+          conversationId
+        ),
+    });
 
     return {
       captainTasksEnabled,
@@ -99,6 +113,7 @@ export default {
       conversationPanelRef,
       resizableEditorWrapperRef,
       replyBoxRef,
+      composerOpen,
       sendAsEmailDialogRef,
       messagesViewRef,
       topBannerRef,
@@ -116,9 +131,6 @@ export default {
       isProgrammaticScroll: false,
       messageSentSinceOpened: false,
       labelSuggestions: [],
-      // Freshdesk behaviour: the reply composer stays hidden until the agent
-      // clicks Reply / Note / Forward in the ticket toolbar.
-      composerOpen: false,
       // Activity log lines (status/priority/assignment changes) are hidden from
       // the thread by default and only revealed via the toolbar's Activities button.
       showActivities: false,

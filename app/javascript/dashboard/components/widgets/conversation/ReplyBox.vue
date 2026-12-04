@@ -54,7 +54,10 @@ import {
 } from 'dashboard/helper/editorHelper';
 import { useCopilotReply } from 'dashboard/composables/useCopilotReply';
 import { useKbd } from 'dashboard/composables/utils/useKbd';
-import { isFileTypeAllowedForChannel } from 'shared/helpers/FileHelper';
+import {
+  checkFileSizeLimit,
+  isFileTypeAllowedForChannel,
+} from 'shared/helpers/FileHelper';
 
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
 import { LocalStorage } from 'shared/helpers/localStorage';
@@ -789,29 +792,30 @@ export default {
       // Filter valid files (non-zero size)
       Array.from(e.clipboardData.files)
         .filter(file => file.size > 0)
-        .filter(file => {
-          const isAllowed = isFileTypeAllowedForChannel(file, {
-            channelType: this.channelType || this.inbox?.channel_type,
-            medium: this.inbox?.medium,
-            conversationType: this.conversationType,
-            isInstagramChannel: this.isAnInstagramChannel,
-            isOnPrivateNote: this.isOnPrivateNote,
-          });
-
-          if (!isAllowed) {
-            useAlert(
-              this.$t('CONVERSATION.FILE_TYPE_NOT_SUPPORTED', {
-                fileName: file.name,
-              })
-            );
-          }
-
-          return isAllowed;
-        })
+        .filter(file => this.validateAttachmentType(file))
         .forEach(file => {
           const { name, type, size } = file;
           this.onFileUpload({ name, type, size, file });
         });
+    },
+    validateAttachmentType(file) {
+      const isAllowed = isFileTypeAllowedForChannel(file, {
+        channelType: this.channelType || this.inbox?.channel_type,
+        medium: this.inbox?.medium,
+        conversationType: this.conversationType,
+        isInstagramChannel: this.isAnInstagramChannel,
+        isOnPrivateNote: this.isOnPrivateNote,
+      });
+
+      if (!isAllowed) {
+        useAlert(
+          this.$t('CONVERSATION.FILE_TYPE_NOT_SUPPORTED', {
+            fileName: file.name,
+          })
+        );
+      }
+
+      return isAllowed;
     },
     toggleUserMention(currentMentionState) {
       this.showUserMentions = currentMentionState;
@@ -1141,6 +1145,51 @@ export default {
         });
       };
     },
+    canReuseConversationAttachment(conversationId) {
+      return (
+        this.currentChat.id === conversationId &&
+        this.isDefaultEditorMode &&
+        !this.isEditorDisabled &&
+        !this.newConversationModalActive &&
+        (this.showFileUpload || this.isOnPrivateNote)
+      );
+    },
+    hasReusedAttachment(attachmentId) {
+      return this.attachedFiles.some(
+        file => file.reusedAttachmentId === attachmentId
+      );
+    },
+    reuseConversationAttachment(attachment, conversationId) {
+      if (
+        !this.canReuseConversationAttachment(conversationId) ||
+        this.hasReusedAttachment(attachment.id)
+      ) {
+        return;
+      }
+
+      const {
+        id,
+        filename: name,
+        contentType: type,
+        fileSize: size,
+      } = attachment;
+      const resource = { name, type, size };
+
+      if (!this.validateAttachmentType(resource)) return;
+
+      const maxSize = this.maxSizeFor(type);
+      if (!checkFileSizeLimit(resource, maxSize)) {
+        this.alertOverLimit(maxSize);
+        return;
+      }
+
+      this.attachedFiles.push({
+        id: `reused-${id}`,
+        reusedAttachmentId: id,
+        resource,
+        thumb: attachment.thumbUrl || attachment.dataUrl,
+      });
+    },
     removeAttachment(attachments) {
       this.attachedFiles = attachments;
     },
@@ -1164,12 +1213,13 @@ export default {
         let caption =
           this.isAnInstagramChannel || this.isATiktokChannel ? '' : message;
         this.attachedFiles.forEach(attachment => {
-          const attachedFile = this.globalConfig.directUploadsEnabled
-            ? attachment.blobSignedId
-            : attachment.resource.file;
+          const { reusedAttachmentId } = attachment;
+          const attachments = reusedAttachmentId
+            ? { reusedAttachmentIds: [reusedAttachmentId] }
+            : { files: [this.getUploadedFile(attachment)] };
           let attachmentPayload = {
             conversationId: this.currentChat.id,
-            files: [attachedFile],
+            ...attachments,
             private: false,
             message: caption,
             sender: this.sender,
@@ -1207,6 +1257,11 @@ export default {
 
       return multipleMessagePayload;
     },
+    getUploadedFile(attachment) {
+      return this.globalConfig.directUploadsEnabled
+        ? attachment.blobSignedId
+        : attachment.resource.file;
+    },
     getMessagePayload(message) {
       const messageWithQuote = this.getMessageWithQuotedEmailText(message);
 
@@ -1221,13 +1276,19 @@ export default {
       if (this.attachedFiles && this.attachedFiles.length) {
         messagePayload.files = [];
         this.attachedFiles.forEach(attachment => {
-          if (this.globalConfig.directUploadsEnabled) {
-            messagePayload.files.push(attachment.blobSignedId);
-            if (attachment.isVoiceMessage) {
+          if (attachment.reusedAttachmentId) {
+            messagePayload.reusedAttachmentIds ||= [];
+            messagePayload.reusedAttachmentIds.push(
+              attachment.reusedAttachmentId
+            );
+          } else {
+            messagePayload.files.push(this.getUploadedFile(attachment));
+            if (
+              this.globalConfig.directUploadsEnabled &&
+              attachment.isVoiceMessage
+            ) {
               messagePayload.isVoiceMessage = true;
             }
-          } else {
-            messagePayload.files.push(attachment.resource.file);
           }
         });
       }

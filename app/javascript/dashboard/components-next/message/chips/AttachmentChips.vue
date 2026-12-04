@@ -5,6 +5,7 @@ import ImageChip from 'next/message/chips/Image.vue';
 import VideoChip from 'next/message/chips/Video.vue';
 import AudioChip from 'next/message/chips/Audio.vue';
 import FileChip from 'next/message/chips/File.vue';
+import AttachmentWithAction from '../AttachmentWithAction.vue';
 import { useMessageContext } from '../provider.js';
 
 import { ATTACHMENT_TYPES } from '../constants';
@@ -77,7 +78,11 @@ const files = computed(() => {
 
 <template>
   <div v-if="mediaAttachments.length" :class="classToApply">
-    <template v-for="attachment in mediaAttachments" :key="attachment.id">
+    <AttachmentWithAction
+      v-for="attachment in mediaAttachments"
+      :key="attachment.id"
+      :attachment="attachment"
+    >
       <ImageChip
         v-if="attachment.fileType === ATTACHMENT_TYPES.IMAGE"
         :attachment="attachment"
@@ -86,21 +91,25 @@ const files = computed(() => {
         v-else-if="attachment.fileType === ATTACHMENT_TYPES.VIDEO"
         :attachment="attachment"
       />
-    </template>
+    </AttachmentWithAction>
   </div>
   <div v-if="recordings.length" :class="classToApply">
     <div v-for="attachment in recordings" :key="attachment.id">
-      <AudioChip
-        class="bg-n-alpha-3 dark:bg-n-alpha-2 text-n-slate-12"
-        :attachment="attachment"
-      />
+      <AttachmentWithAction :attachment="attachment">
+        <AudioChip
+          class="bg-n-alpha-3 dark:bg-n-alpha-2 text-n-slate-12"
+          :attachment="attachment"
+        />
+      </AttachmentWithAction>
     </div>
   </div>
   <div v-if="files.length" :class="classToApply">
-    <FileChip
+    <AttachmentWithAction
       v-for="attachment in files"
       :key="attachment.id"
       :attachment="attachment"
-    />
+    >
+      <FileChip :attachment="attachment" />
+    </AttachmentWithAction>
   </div>
 </template>

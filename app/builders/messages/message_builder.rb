@@ -21,9 +21,9 @@ class Messages::MessageBuilder
     @items = content_attributes&.dig(:items)
   end
 
-  def perform
+  def perform(reused_attachments: [])
     @message = @conversation.messages.build(message_params)
-    process_attachments
+    process_attachments(reused_attachments)
     process_emails
     # When the message has no quoted content, it will just be rendered as a regular message
     # The frontend is equipped to handle this case
@@ -48,17 +48,15 @@ class Messages::MessageBuilder
     {}
   end
 
-  def process_attachments
-    return if @attachments.blank?
-
-    @attachments.each do |uploaded_attachment|
+  def process_attachments(reused_attachments)
+    (Array(@attachments) + reused_attachments).each do |uploaded_attachment|
       attachment = @message.attachments.build(
         account_id: @message.account_id,
         file: uploaded_attachment
       )
 
       attachment.file_type = attachment_file_type(uploaded_attachment)
-      tag_voice_message(attachment)
+      tag_voice_message(attachment) unless uploaded_attachment.is_a?(ActiveStorage::Blob)
     end
   end
 

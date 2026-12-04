@@ -7,8 +7,7 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
 
   def create
     user = Current.user || @resource
-    mb = Messages::MessageBuilder.new(user, @conversation, params)
-    @message = mb.perform
+    @message = Messages::MessageBuilder.new(user, @conversation, params).perform(reused_attachments: reused_attachment_blobs)
   rescue StandardError => e
     render_could_not_create_error(e.message)
   end
@@ -58,6 +57,17 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
   end
 
   private
+
+  def reused_attachment_blobs
+    ids = params.slice(:reused_attachment_ids).permit(reused_attachment_ids: [])[:reused_attachment_ids]
+    return [] if ids.blank?
+
+    Attachment.joins(:message, :file_attachment)
+              .where(account: @conversation.account, messages: { conversation_id: @conversation.id })
+              .includes(file_attachment: :blob)
+              .find(ids.uniq)
+              .map { |attachment| attachment.file.blob }
+  end
 
   def message
     @message ||= @conversation.messages.find(permitted_params[:id])

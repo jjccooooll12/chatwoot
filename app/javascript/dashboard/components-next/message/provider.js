@@ -4,6 +4,9 @@ import { useSnakeCase } from 'dashboard/composables/useTransformKeys';
 import { ATTACHMENT_TYPES } from './constants';
 
 const MessageControl = Symbol('MessageControl');
+export const ConversationAttachmentComposer = Symbol(
+  'ConversationAttachmentComposer'
+);
 
 /**
  * @typedef {Object} Attachment

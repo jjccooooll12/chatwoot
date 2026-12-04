@@ -8,6 +8,7 @@ export const buildCreatePayload = ({
   contentAttributes,
   echoId,
   files,
+  reusedAttachmentIds = [],
   ccEmails = '',
   bccEmails = '',
   toEmails = '',
@@ -15,13 +16,16 @@ export const buildCreatePayload = ({
   isVoiceMessage = false,
 }) => {
   let payload;
-  if (files && files.length !== 0) {
+  if (files?.length || reusedAttachmentIds.length) {
     payload = new FormData();
     if (message) {
       payload.append('content', message);
     }
-    files.forEach(file => {
+    files?.forEach(file => {
       payload.append('attachments[]', file);
+    });
+    reusedAttachmentIds.forEach(id => {
+      payload.append('reused_attachment_ids[]', id);
     });
     payload.append('private', isPrivate);
     payload.append('echo_id', echoId);
@@ -64,6 +68,7 @@ class MessageApi extends ApiClient {
     contentAttributes,
     echo_id: echoId,
     files,
+    reusedAttachmentIds,
     ccEmails = '',
     bccEmails = '',
     toEmails = '',
@@ -79,6 +84,7 @@ class MessageApi extends ApiClient {
         contentAttributes,
         echoId,
         files,
+        reusedAttachmentIds,
         ccEmails,
         bccEmails,
         toEmails,
