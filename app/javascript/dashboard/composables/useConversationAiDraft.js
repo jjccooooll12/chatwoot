@@ -48,7 +48,9 @@ export function useConversationAiDraft() {
     id => {
       generation += 1;
       clearTimeout(timer);
-      aiDraftAvailable.value = false;
+      // Keep the action visible for every open ticket. A transient status
+      // request failure should not make the feature disappear from the UI.
+      aiDraftAvailable.value = Boolean(id);
       aiDraftRunning.value = false;
       if (id) poll(id, generation);
     },
