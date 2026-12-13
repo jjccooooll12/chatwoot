@@ -62,20 +62,27 @@ export function useConversationAiDraft() {
     clearTimeout(timer);
   });
 
-  async function startAiDraft() {
+  async function requestDraft(sendRequest) {
     if (aiDraftRunning.value || !aiDraftAvailable.value) return;
     const id = conversationId.value;
     const currentGeneration = generation;
     aiDraftRunning.value = true;
     try {
-      await ConversationApi.startAiDraft(id);
+      await sendRequest(id);
       if (generation === currentGeneration) poll(id, currentGeneration, true);
-    } catch {
+    } catch (error) {
       if (generation !== currentGeneration) return;
       aiDraftRunning.value = false;
-      alertStatus('failed');
+      alertStatus(error.response?.status === 409 ? 'stale' : 'failed');
     }
   }
 
-  return { aiDraftAvailable, aiDraftRunning, startAiDraft };
+  const startAiDraft = () =>
+    requestDraft(id => ConversationApi.startAiDraft(id));
+  const reviseAiDraft = (noteId, version, feedback) =>
+    requestDraft(id =>
+      ConversationApi.reviseAiDraft(id, noteId, version, feedback)
+    );
+
+  return { aiDraftAvailable, aiDraftRunning, startAiDraft, reviseAiDraft };
 }

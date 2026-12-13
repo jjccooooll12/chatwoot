@@ -17,12 +17,12 @@ class Conversations::AiDraft
     end.first
   end
 
-  def self.enqueue(conversation_id, user_id)
+  def self.enqueue(conversation_id, user_id, revision = nil)
     key = lock_key(conversation_id)
     token = SecureRandom.uuid
     return unless Redis::Alfred.set(key, token, nx: true, ex: JOB_TTL)
 
-    Conversations::AiDraftJob.perform_later(conversation_id, user_id, token)
+    Conversations::AiDraftJob.perform_later(conversation_id, user_id, token, revision)
   rescue StandardError
     Redis::Alfred.delete_if_equals(key, token)
     raise
@@ -47,7 +47,9 @@ class Conversations::AiDraft
     @user = user
   end
 
-  def perform
+  def perform(revision = nil)
+    review = Conversations::AiDraftNote.find(@conversation, revision.fetch('note_id')) if revision
+    review&.validate_version!(revision.fetch('version'))
     public = public_messages.reorder(id: :desc).limit(30)
                            .includes(attachments: { file_attachment: :blob }).to_a
     return 'empty' if public.empty?
@@ -61,17 +63,14 @@ class Conversations::AiDraft
     messages = (public.reverse + notes.reverse).sort_by(&:id)
     latest_public_id = public.first.id
 
-    draft, previews, preview_status = request_draft(messages)
-    return 'stale' unless public_messages.maximum(:id) == latest_public_id
-
-    content = "**AI draft for review**\n\n#{draft}"
-    content += "\n\n---\n**Preview for agent review:** #{preview_status}" if preview_status.present?
-
-    Messages::MessageBuilder.new(
-      @user, @conversation,
-      { content: content, private: true, message_type: 'outgoing', attachments: previews }
-    ).perform
+    edit = review&.revision_context(revision.fetch('feedback'))
+    result = request_draft(messages, edit)
+    (review || Conversations::AiDraftNote.new(@conversation)).write!(
+      user: @user, result: result, public_id: latest_public_id, expected_version: revision&.fetch('version')
+    )
     'ready'
+  rescue Conversations::AiDraftNote::Conflict
+    'stale'
   end
 
   private
@@ -80,13 +79,15 @@ class Conversations::AiDraft
     @conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
   end
 
-  def request_draft(messages)
+  def request_draft(messages, revision)
     token = self.class.webhook_token(@conversation.account)
     raise 'AI draft worker is not configured' if token.blank?
 
     request = Net::HTTP::Post.new(WORKER_URI, 'Content-Type' => 'application/json', 'X-Chat-Agent-Token' => token)
     request.body = {
       preview_output: true,
+      draft_review: true,
+      revision: revision,
       source_images: source_images(messages),
       conversation_id: @conversation.id,
       ticket_number: @conversation.additional_attributes['ticket_number'],
@@ -116,7 +117,13 @@ class Conversations::AiDraft
     previews = result.fetch('previews', [])
     raise 'AI draft worker returned invalid previews' unless previews.is_a?(Array) && previews.size <= MAX_PREVIEWS
 
-    [draft, previews.map { |preview| preview_upload(preview) }, result['preview_status'].to_s.truncate(500)]
+    {
+      draft: draft,
+      previews: previews.map { |preview| preview_upload(preview) },
+      keep_previews: revision.present? && result['keep_previews'] == true,
+      points: Array(result['review_points']).grep(String).first(3).map { |point| point.squish.truncate(250) },
+      preview_status: result['preview_status'].to_s.squish.truncate(500)
+    }
   end
 
   def source_images(messages)
@@ -158,7 +165,8 @@ class Conversations::AiDraft
 
   def transcript_entry(message)
     text = message.content.to_s.split(/\nOn .* wrote:|\nFrom: .*/, 2).first.to_s
-    direction = if message.private? && text.start_with?('**AI draft for review**')
+    direction = if message.private? && (message.content_attributes[Conversations::AiDraftNote::KEY].present? ||
+                                        text.start_with?(Conversations::AiDraftNote::LEGACY_HEADING))
                   'previous_ai_draft'
                 elsif message.private?
                   'internal_note'

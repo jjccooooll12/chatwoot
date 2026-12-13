@@ -90,7 +90,17 @@
         "READY": "AI draft saved as a private note.",
         "EMPTY": "Add a message to the conversation before drafting.",
         "STALE": "The conversation changed while drafting. Try again for the latest messages.",
-        "FAILED": "Couldn’t generate an AI draft. Try again."
+        "FAILED": "Couldn’t generate an AI draft. Try again.",
+        "FEEDBACK": "What would you like to change?",
+        "REVISE": "Redraft",
+        "SEND": "Send",
+        "CONFIRM_SEND": "Do you really want to send?",
+        "CONFIRM_DESCRIPTION": "This will send the draft shown above to the customer in this conversation.",
+        "SEND_FAILED": "The reply could not be queued. Check the conversation before trying again.",
+        "QUEUED": "Sending…",
+        "SENT": "Sent to customer",
+        "FAILED_DELIVERY": "Delivery failed. Check the outgoing reply for details.",
+        "UNCONFIRMED": "Delivery is unconfirmed. Check the outgoing reply before retrying."
       },
       "CLOSE_COMPOSER": "Close",
       "COMPOSER_PLACEHOLDER": "Type your response here...",

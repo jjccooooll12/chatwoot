@@ -160,7 +160,10 @@ Rails.application.routes.draw do
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
-              resource :ai_draft, only: [:show, :create]
+              resource :ai_draft, only: [:show, :create] do
+                post :revise
+                post :send_reply
+              end
             end
             member do
               post :mute

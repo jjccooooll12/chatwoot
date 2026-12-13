@@ -4,6 +4,7 @@ import { useWindowSize } from '@vueuse/core';
 import BaseBubble from 'next/message/bubbles/Base.vue';
 import Avatar from 'next/avatar/Avatar.vue';
 import FormattedContent from './FormattedContent.vue';
+import AiDraftReview from './AiDraftReview.vue';
 import AttachmentChips from 'next/message/chips/AttachmentChips.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 import PrivateNoteMeta from 'next/message/bubbles/PrivateNoteMeta.vue';
@@ -28,6 +29,13 @@ const {
 // private note" + time) and left-side avatar, matching the exact card layout
 // regular email messages use (bubbles/Email/Index.vue) — only the background
 // differs.
+const review = computed(() => contentAttributes.value?.peachAiDraft);
+const isAiDraft = computed(
+  () =>
+    isPrivate.value &&
+    (review.value || content.value?.startsWith('**AI draft for review**\n\n'))
+);
+
 const isPrivateEmailNote = computed(
   () => isPrivate.value && isEmailInbox.value
 );
@@ -106,7 +114,12 @@ const handleSeeOriginal = () => {
             :showing-original="renderOriginal"
             @toggle="handleSeeOriginal"
           />
-          <AttachmentChips :attachments="attachments" class="gap-2" />
+          <AttachmentChips
+            v-if="!review"
+            :attachments="attachments"
+            class="gap-2"
+          />
+          <AiDraftReview v-if="isAiDraft" :review="review" />
         </div>
       </div>
     </div>
@@ -121,7 +134,12 @@ const handleSeeOriginal = () => {
         :showing-original="renderOriginal"
         @toggle="handleSeeOriginal"
       />
-      <AttachmentChips :attachments="attachments" class="gap-2" />
+      <AttachmentChips
+        v-if="!review"
+        :attachments="attachments"
+        class="gap-2"
+      />
+      <AiDraftReview v-if="isAiDraft" :review="review" />
       <template v-if="isTemplate">
         <div
           v-if="contentAttributes.submittedEmail"

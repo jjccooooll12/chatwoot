@@ -22,6 +22,22 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/${conversationId}/ai_draft`);
   }
 
+  reviseAiDraft(conversationId, noteId, version, feedback) {
+    return axios.post(`${this.url}/${conversationId}/ai_draft/revise`, {
+      note_id: noteId,
+      version,
+      feedback,
+    });
+  }
+
+  sendAiDraft(conversationId, noteId, version) {
+    return axios.post(`${this.url}/${conversationId}/ai_draft/send_reply`, {
+      note_id: noteId,
+      version,
+      confirmed: true,
+    });
+  }
+
   getUnreadCounts() {
     return axios.get(`${this.url}/unread_counts`);
   }

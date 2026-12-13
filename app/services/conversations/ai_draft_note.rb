@@ -1,0 +1,218 @@
+require 'digest'
+
+class Conversations::AiDraftNote
+  KEY = 'peach_ai_draft'.freeze
+  LEGACY_HEADING = "**AI draft for review**\n\n".freeze
+  HEADING = '**DRAFT REPLY for review (not sent):**'.freeze
+  POINTS_HEADING = '**Points to check before sending**'.freeze
+  EMAIL = 'Channel::Email'.freeze
+  WIDGET = 'Channel::WebWidget'.freeze
+  CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', 'Channel::Whatsapp'].freeze
+  OWNER_ID = 1
+  WIDGET_SENDER_ID = 5
+  LIST_ITEM = /\A[ \t]*(?:[-*•]|\d+\.)[ \t]+/
+  PREVIEW_LINE = /^\[\[PREVIEW(\d+)\]\]$/
+
+  class Conflict < StandardError; end
+
+  attr_reader :note
+
+  def initialize(conversation, note = nil)
+    @conversation = conversation
+    @note = note
+  end
+
+  def self.find(conversation, id)
+    note = conversation.messages.where(private: true, message_type: :outgoing).find(id)
+    draft = new(conversation, note)
+    raise ActiveRecord::RecordNotFound unless draft.review.present?
+
+    draft
+  end
+
+  def review
+    return note.content_attributes[KEY] if note.content_attributes[KEY].present?
+    return unless note.content.to_s.start_with?(LEGACY_HEADING)
+
+    draft = note.content.delete_prefix(LEGACY_HEADING).split("\n\n---\n**Preview for agent review:**", 2).first
+    images = preview_blobs
+    draft = ([draft] + images.each_index.map { |index| "[[PREVIEW#{index + 1}]]" }).join("\n\n")
+    {
+      'version' => 'legacy',
+      'draft' => draft,
+      'public_id' => public_messages.where('id < ?', note.id).maximum(:id),
+      'recipient' => recipient
+    }
+  end
+
+  def validate_version!(version)
+    state = review
+    if state['version'] != version || state['delivery'].present? || state['public_id'].blank? ||
+       state['public_id'] != public_messages.maximum(:id) || state['recipient'] != recipient
+      raise Conflict, 'This draft has changed or the conversation has moved on.'
+    end
+  end
+
+  def revision_context(feedback)
+    { draft: review.fetch('draft'), feedback: feedback, preview_count: preview_blobs.size }
+  end
+
+  def write!(user:, result:, public_id:, expected_version: nil)
+    old_state = note ? review : {}
+    uploaded = []
+    blobs = if result.fetch(:keep_previews)
+              preview_blobs
+            else
+              result.fetch(:previews).each { |preview| uploaded << ActiveStorage::Blob.create_and_upload!(**preview) }
+              uploaded
+            end
+    state = {
+      'version' => SecureRandom.uuid, 'draft' => result.fetch(:draft), 'public_id' => public_id,
+      'recipient' => recipient, 'points_id' => old_state['points_id']
+    }
+
+    @conversation.with_lock do
+      raise Conflict unless public_id == public_messages.maximum(:id)
+
+      if note
+        note.reload
+        validate_version!(expected_version)
+      end
+
+      body = channel == EMAIL ? email_body(state['draft'], blobs) : display_body(state['draft'], blobs)
+      content = "#{HEADING}\n\n#{body}"
+      if note
+        note.assign_attributes(content: content, content_attributes: note.content_attributes.merge(KEY => state))
+        unless result.fetch(:keep_previews)
+          note.attachments.destroy_all
+          blobs.each { |blob| note.attachments.build(account: note.account, file_type: :image, file: blob) }
+        end
+        note.save!
+      else
+        @note = Messages::MessageBuilder.new(
+          user, @conversation,
+          { content: content, private: true, message_type: 'outgoing', content_attributes: { KEY => state } }
+        ).perform(reused_attachments: blobs)
+      end
+
+      points = (result.fetch(:points) + [result[:preview_status].presence]).compact
+      points_id = update_points(user, points, state['points_id'])
+      if points_id != state['points_id']
+        note.update!(content_attributes: note.content_attributes.merge(KEY => state.merge('points_id' => points_id)))
+      end
+    end
+  ensure
+    uploaded&.each { |blob| blob.purge_later unless blob.attachments.exists? }
+  end
+
+  def send_reply!(version)
+    @conversation.with_lock do
+      note.reload
+      state = review
+      if state['version'] == version && state['delivery'].present?
+        next state.fetch('delivery')
+      end
+
+      validate_version!(version)
+      raise Conflict, 'This inbox cannot send this draft.' unless CHANNELS.include?(channel)
+      raise Conflict, 'This contact needs an email address.' if channel == EMAIL && @conversation.contact.email.blank?
+
+      blobs = preview_blobs
+      text = channel == EMAIL ? email_body(state.fetch('draft'), blobs) : chat_body(state.fetch('draft'), blobs)
+      sender_id = channel == WIDGET ? WIDGET_SENDER_ID : OWNER_ID
+      sender = @conversation.account.users.find(sender_id)
+      reply = Messages::MessageBuilder.new(sender, @conversation, content: text, private: false, message_type: 'outgoing')
+                                      .perform(reused_attachments: channel == EMAIL ? [] : blobs)
+      delivery = { 'message_id' => reply.id, 'status' => channel == WIDGET ? 'sent' : 'queued' }
+      save_delivery(state, delivery)
+      Conversations::AiDraftDeliveryJob.set(wait: 10.seconds).perform_later(note.id, reply.id) unless channel == WIDGET
+      delivery
+    end
+  end
+
+  def save_delivery(state, delivery)
+    content = note.content
+    content = content.sub(HEADING, '**DRAFT REPLY for review (sent):**') if delivery['status'] == 'sent'
+    note.update!(content: content, content_attributes: note.content_attributes.merge(KEY => state.merge('delivery' => delivery)))
+  end
+
+  private
+
+  def channel
+    @conversation.inbox.channel_type
+  end
+
+  def recipient
+    Digest::SHA256.hexdigest([@conversation.inbox_id, @conversation.contact_id, @conversation.contact.email,
+                              @conversation.contact.phone_number, @conversation.contact_inbox&.source_id].join('|'))
+  end
+
+  def public_messages
+    @conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
+  end
+
+  def preview_blobs
+    note.attachments.order(:id).includes(file_attachment: :blob).filter_map do |attachment|
+      attachment.file.blob if attachment.image? && attachment.file.attached?
+    end
+  end
+
+  def update_points(user, points, id)
+    existing = @conversation.messages.where(private: true, message_type: :outgoing).find_by(id: id)
+    if points.empty?
+      existing&.update!(content: "#{POINTS_HEADING}\n\nNone.")
+      return existing&.id
+    end
+
+    content = ([POINTS_HEADING, points.map { |point| "- #{point}" }.join("\n")]).join("\n\n")
+    if existing
+      existing.update!(content: content)
+      return existing.id
+    end
+
+    Messages::MessageBuilder.new(user, @conversation, content: content, private: true, message_type: 'outgoing').perform.id
+  end
+
+  def validate_markers!(text, blobs)
+    markers = text.scan(PREVIEW_LINE).flatten
+    expected = blobs.each_index.map { |index| (index + 1).to_s }
+    stray_marker = text.gsub(PREVIEW_LINE, '').match?(/\[\[PREVIEW\d*\]\]/)
+    raise Conflict, 'The draft preview references do not match its files.' unless markers == expected && !stray_marker
+  end
+
+  def display_body(text, blobs)
+    validate_markers!(text, blobs)
+    text.gsub(PREVIEW_LINE) do
+      blob = blobs.fetch(Regexp.last_match(1).to_i - 1)
+      path = Rails.application.routes.url_helpers.rails_blob_path(blob, only_path: true)
+      "![](#{path}?cw_image_width=640px)"
+    end
+  end
+
+  def email_body(text, blobs)
+    content = display_body(text, blobs)
+    base_url = ENV.fetch('FRONTEND_URL', 'https://support.peach-labels.com').delete_suffix('/')
+    content = content.gsub(%r{!\[\]\(/rails/active_storage/}, "![](#{base_url}/rails/active_storage/")
+    content.split(/\n[ \t]*\n/).each_with_index.map do |paragraph, index|
+      lines = paragraph.lines.map(&:rstrip)
+      list = lines.all? { |line| LIST_ITEM.match?(line) }
+      if !list && lines[0...-1].any? { |line| line.match?(%r{https?://\S+\z}) }
+        raise Conflict, 'Put web links on their own paragraphs.'
+      end
+
+      separator = if index.zero?
+                    ''
+                  elsif list
+                    "\n\n"
+                  else
+                    "\n\n\\\n"
+                  end
+      separator + lines.join(list ? "\n" : "\\\n")
+    end.join
+  end
+
+  def chat_body(text, blobs)
+    validate_markers!(text, blobs)
+    text.gsub(PREVIEW_LINE, '').gsub(/\n{3,}/, "\n\n").strip
+  end
+end
