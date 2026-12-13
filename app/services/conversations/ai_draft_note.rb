@@ -118,7 +118,13 @@ class Conversations::AiDraftNote
       raise Conflict, 'This contact needs an email address.' if channel == EMAIL && @conversation.contact.email.blank?
 
       blobs = preview_blobs
-      text = channel == EMAIL ? email_body(state.fetch('draft'), blobs) : chat_body(state.fetch('draft'), blobs)
+      draft = state.fetch('draft')
+      visible_body = channel == EMAIL ? email_body(draft, blobs) : display_body(draft, blobs)
+      if version != 'legacy' && note.content != "#{HEADING}\n\n#{visible_body}"
+        raise Conflict, 'The reply differs from the private note. Redraft it before sending.'
+      end
+
+      text = channel == EMAIL ? visible_body : chat_body(draft, blobs)
       sender_id = channel == WIDGET ? WIDGET_SENDER_ID : OWNER_ID
       sender = @conversation.account.users.find(sender_id)
       reply = Messages::MessageBuilder.new(sender, @conversation, content: text, private: false, message_type: 'outgoing')
