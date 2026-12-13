@@ -84,6 +84,14 @@
     "FRESHDESK_DETAIL": {
       "ACTIVITIES": "Activities",
       "AGENT": "Agent",
+      "AI_DRAFT": {
+        "BUTTON": "AI Draft",
+        "RUNNING": "Drafting…",
+        "READY": "AI draft saved as a private note.",
+        "EMPTY": "Add a message to the conversation before drafting.",
+        "STALE": "The conversation changed while drafting. Try again for the latest messages.",
+        "FAILED": "Couldn’t generate an AI draft. Try again."
+      },
       "CLOSE_COMPOSER": "Close",
       "COMPOSER_PLACEHOLDER": "Type your response here...",
       "CONTACT_INFO": "Contact info",

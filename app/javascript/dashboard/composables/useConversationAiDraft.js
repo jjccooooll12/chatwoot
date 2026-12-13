@@ -1,0 +1,77 @@
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useStore } from 'vuex';
+import ConversationApi from 'dashboard/api/conversations';
+import { useAlert } from 'dashboard/composables';
+
+const statusKeys = {
+  ready: 'READY',
+  empty: 'EMPTY',
+  stale: 'STALE',
+  failed: 'FAILED',
+};
+
+export function useConversationAiDraft() {
+  const store = useStore();
+  const { t } = useI18n();
+  const conversationId = computed(() => store.getters.getSelectedChat?.id);
+  const aiDraftAvailable = ref(false);
+  const aiDraftRunning = ref(false);
+  let timer;
+  let generation = 0;
+
+  const alertStatus = status =>
+    useAlert(t(`CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.${statusKeys[status]}`));
+
+  const poll = async (id, currentGeneration, notify = false) => {
+    try {
+      const { data } = await ConversationApi.getAiDraft(id);
+      if (generation !== currentGeneration) return;
+      aiDraftAvailable.value = true;
+      aiDraftRunning.value = data.status === 'running';
+      if (aiDraftRunning.value) {
+        timer = setTimeout(() => poll(id, currentGeneration, true), 2500);
+      } else if (notify && statusKeys[data.status]) {
+        alertStatus(data.status);
+      }
+    } catch {
+      if (generation !== currentGeneration) return;
+      aiDraftRunning.value = false;
+      if (notify) alertStatus('failed');
+    }
+  };
+
+  watch(
+    conversationId,
+    id => {
+      generation += 1;
+      clearTimeout(timer);
+      aiDraftAvailable.value = false;
+      aiDraftRunning.value = false;
+      if (id) poll(id, generation);
+    },
+    { immediate: true }
+  );
+
+  onBeforeUnmount(() => {
+    generation += 1;
+    clearTimeout(timer);
+  });
+
+  async function startAiDraft() {
+    if (aiDraftRunning.value || !aiDraftAvailable.value) return;
+    const id = conversationId.value;
+    const currentGeneration = generation;
+    aiDraftRunning.value = true;
+    try {
+      await ConversationApi.startAiDraft(id);
+      if (generation === currentGeneration) poll(id, currentGeneration, true);
+    } catch {
+      if (generation !== currentGeneration) return;
+      aiDraftRunning.value = false;
+      alertStatus('failed');
+    }
+  }
+
+  return { aiDraftAvailable, aiDraftRunning, startAiDraft };
+}

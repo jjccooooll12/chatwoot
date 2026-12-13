@@ -5,6 +5,7 @@ import { useElementSize } from '@vueuse/core';
 import { useLabelSuggestions } from 'dashboard/composables/useLabelSuggestions';
 import { useSnakeCase } from 'dashboard/composables/useTransformKeys';
 import { useIsMobile } from 'dashboard/composables/useIsMobile';
+import { useConversationAiDraft } from 'dashboard/composables/useConversationAiDraft';
 
 // components
 import ReplyBox from './ReplyBox.vue';
@@ -86,6 +87,7 @@ export default {
     const { height: containerHeight } = useElementSize(messagesViewRef);
     const { height: topBannerHeight } = useElementSize(topBannerRef);
     const isMobile = useIsMobile();
+    const aiDraft = useConversationAiDraft();
 
     const {
       captainTasksEnabled,
@@ -120,6 +122,7 @@ export default {
       containerHeight,
       topBannerHeight,
       isMobile,
+      ...aiDraft,
     };
   },
   data() {
@@ -987,6 +990,19 @@ export default {
                 </span>
               </button>
               <button
+                v-if="aiDraftAvailable"
+                type="button"
+                class="ml-1 inline-flex items-center rounded-md border border-fd-border bg-fd-surface font-semibold text-fd-primary hover:bg-fd-blueSoft disabled:opacity-60 h-10 min-w-0 flex-1 justify-center gap-1 px-2 text-xs"
+                :disabled="aiDraftRunning"
+                :aria-busy="aiDraftRunning"
+                @click="startAiDraft"
+              >
+                <span class="i-lucide-sparkles size-3.5 shrink-0" />
+                <span class="truncate">
+                  {{ $t(aiDraftRunning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
+                </span>
+              </button>
+              <button
                 v-if="canSendAsEmail"
                 type="button"
                 class="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-n-slate-3 px-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
@@ -1038,6 +1054,19 @@ export default {
                 >
                   <span class="i-lucide-forward size-3.5" />
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.FORWARD') }}
+                </button>
+                <button
+                  v-if="aiDraftAvailable"
+                  type="button"
+                  class="ml-1 inline-flex items-center rounded-md border border-fd-border bg-fd-surface font-semibold text-fd-primary hover:bg-fd-blueSoft disabled:opacity-60 h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                  :disabled="aiDraftRunning"
+                  :aria-busy="aiDraftRunning"
+                  @click="startAiDraft"
+                >
+                  <span class="i-lucide-sparkles size-3.5 shrink-0" />
+                  <span class="truncate">
+                    {{ $t(aiDraftRunning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
+                  </span>
                 </button>
                 <button
                   v-if="canSendAsEmail"
