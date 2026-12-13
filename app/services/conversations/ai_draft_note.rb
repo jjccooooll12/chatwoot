@@ -10,7 +10,7 @@ class Conversations::AiDraftNote
   CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', 'Channel::Whatsapp'].freeze
   OWNER_ID = 1
   WIDGET_SENDER_ID = 5
-  LIST_ITEM = /\A[ \t]*(?:[-*•]|\d+\.)[ \t]+/
+  LIST_ITEM = /\A[ \t]*(?:[-*\u2022]|\d+\.)[ \t]+/
   PREVIEW_LINE = /^\[\[PREVIEW(\d+)\]\]$/
 
   class Conflict < StandardError; end
