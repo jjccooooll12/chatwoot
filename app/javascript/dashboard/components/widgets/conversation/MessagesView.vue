@@ -1056,6 +1056,23 @@ export default {
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.FORWARD') }}
                 </button>
                 <button
+                  v-if="aiDraftAvailable"
+                  type="button"
+                  class="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-fd-border bg-fd-surface px-2.5 text-xs font-semibold text-fd-primary shadow-sm hover:bg-fd-blueSoft disabled:opacity-60"
+                  :disabled="aiDraftRunning"
+                  :aria-busy="aiDraftRunning"
+                  @click="startAiDraft"
+                >
+                  <span class="i-lucide-sparkles size-3.5" />
+                  {{
+                    $t(
+                      aiDraftRunning
+                        ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING'
+                        : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
+                    )
+                  }}
+                </button>
+                <button
                   v-if="canSendAsEmail"
                   type="button"
                   class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-fd-muted hover:bg-n-slate-2 hover:text-fd-text"
