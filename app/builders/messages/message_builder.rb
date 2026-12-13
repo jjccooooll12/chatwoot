@@ -61,8 +61,11 @@ class Messages::MessageBuilder
   end
 
   def attachment_file_type(uploaded_attachment)
-    if uploaded_attachment.is_a?(String)
+    case uploaded_attachment
+    when String
       file_type_by_signed_id(uploaded_attachment)
+    when Hash
+      file_type(uploaded_attachment.fetch(:content_type))
     else
       file_type(uploaded_attachment&.content_type)
     end
