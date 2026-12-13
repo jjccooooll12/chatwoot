@@ -1,5 +1,10 @@
 <script>
+import { provide } from 'vue';
 import { mapGetters } from 'vuex';
+import {
+  conversationAiDraft,
+  useConversationAiDraft,
+} from 'dashboard/composables/useConversationAiDraft';
 import ConversationHeader from './ConversationHeader.vue';
 import DashboardAppFrame from '../DashboardApp/Frame.vue';
 import EmptyState from './EmptyState/EmptyState.vue';
@@ -47,6 +52,7 @@ export default {
     },
   },
   setup() {
+    provide(conversationAiDraft, useConversationAiDraft());
     return {
       // The canned-responses and contact-info columns only fit from xl up,
       // ticket properties from lg; below that they open in a sheet instead.

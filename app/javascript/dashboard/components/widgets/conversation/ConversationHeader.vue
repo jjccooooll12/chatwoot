@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import {
   getTicketNumber,
   isConversationDeletionProtected,
@@ -17,6 +17,7 @@ import {
   frontendURL,
 } from 'dashboard/helper/URLHelper';
 import { useAlert } from 'dashboard/composables';
+import { conversationAiDraft } from 'dashboard/composables/useConversationAiDraft';
 import { useI18n } from 'vue-i18n';
 import { useBreakpoints, breakpointsTailwind } from '@vueuse/core';
 import { copyTextToClipboard } from 'shared/helpers/clipboard';
@@ -35,6 +36,7 @@ const emit = defineEmits(['toggleProperties']);
 
 const { t } = useI18n();
 const store = useStore();
+const { aiDraftAvailable, aiDraftRunning, startAiDraft } = inject(conversationAiDraft, {});
 const route = useRoute();
 const router = useRouter();
 
@@ -276,6 +278,23 @@ const onTicketMerged = async (
         >
           <span class="i-lucide-forward size-3.5 text-fd-muted" />
           {{ t('CHAT_LIST.FRESHDESK_DETAIL.FORWARD') }}
+        </button>
+        <button
+          v-if="aiDraftAvailable"
+          type="button"
+          class="ml-1 hidden h-7 shrink-0 items-center gap-1.5 rounded-md border border-fd-border bg-fd-surface px-2.5 text-xs font-semibold text-fd-primary shadow-sm hover:bg-fd-blueSoft disabled:opacity-60 md:inline-flex"
+          :aria-busy="aiDraftRunning"
+          :disabled="aiDraftRunning"
+          @click="startAiDraft"
+        >
+          <span class="i-lucide-sparkles size-3.5" />
+          {{
+            t(
+              aiDraftRunning
+                ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING'
+                : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
+            )
+          }}
         </button>
         <button
           type="button"

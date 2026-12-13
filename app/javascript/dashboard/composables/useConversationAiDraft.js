@@ -11,6 +11,8 @@ const statusKeys = {
   failed: 'FAILED',
 };
 
+export const conversationAiDraft = Symbol('conversationAiDraft');
+
 export function useConversationAiDraft() {
   const store = useStore();
   const { t } = useI18n();
