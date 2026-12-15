@@ -47,6 +47,7 @@ import {
 } from '../../../helper/AnalyticsHelper/events';
 import fileUploadMixin from 'dashboard/mixins/fileUploadMixin';
 import {
+  cleanSignature,
   appendSignature,
   removeSignature,
   getEffectiveChannelType,
@@ -1220,7 +1221,11 @@ export default {
         (earlier?.conversationId === this.currentChat.id &&
           earlier.message === this.message);
       const body = isReplaceable || !typed ? text : `${text}\n\n${typed}`;
-      this.message = this.toggleSignatureForDraft(body);
+      // The lone backslash is the blank line an email needs above the sign-off.
+      this.message =
+        inlineImages && this.sendWithSignature && this.messageSignature
+          ? `${body}\n\n\\\n${cleanSignature(this.messageSignature)}`
+          : this.toggleSignatureForDraft(body);
 
       // Pictures of an email are already in its text.
       attachments
