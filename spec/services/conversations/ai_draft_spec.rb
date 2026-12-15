@@ -93,6 +93,36 @@ describe Conversations::AiDraft do
       end).to have_been_made
     end
 
+    it 'gives the uploaded files to the worker, keeps the chosen ones on the draft and sends them' do
+      price_list, picture = %w[prices.pdf photo.png].map do |name|
+        ActiveStorage::Blob.create_and_upload!(io: StringIO.new(png), filename: name)
+      end
+      stub_worker(worker_result.merge(attachments: [{ id: picture.id }, { filename: 'made.txt', data: Base64.strict_encode64('Hi') }]))
+      blob_ids = [price_list.id, picture.id]
+      expect(described_class.new(conversation, user).perform(request.merge('blob_ids' => blob_ids))).to eq('ready')
+
+      expect(a_request(:post, described_class::WORKER_URI.to_s).with do |r|
+        JSON.parse(r.body)['files'].map { |file| file.values_at('id', 'source', 'filename', 'data') } ==
+          [[price_list.id, 'upload', 'prices.pdf', encoded], [picture.id, 'upload', 'photo.png', encoded]]
+      end).to have_been_made
+      draft = Conversations::AiDraftNote.pending(conversation)
+      expect(draft.note.reload.attachments.map(&:file_type)).to contain_exactly('image', 'file', 'file')
+      expect(draft.reply_files.map { |blob| blob.filename.to_s }).to eq(%w[photo.png made.txt])
+      expect(draft.revision_context[:preview_count]).to eq(1)
+
+      # A revision gets the files of the draft, and drops the ones the worker leaves out.
+      stub_worker(worker_result.merge(previews: [], keep_previews: true, attachments: [{ id: picture.id }]))
+      revision = { 'note_id' => draft.note.id, 'version' => draft.review['version'], 'feedback' => 'Only the photo' }
+      expect(described_class.new(conversation, user).perform(revision)).to eq('ready')
+      draft = Conversations::AiDraftNote.pending(conversation)
+      expect(draft.reply_files).to eq([picture])
+      expect(draft.revision_context[:preview_count]).to eq(1)
+
+      create(:user, account: account, id: Conversations::AiDraftNote::WIDGET_SENDER_ID) unless User.exists?(5)
+      draft.send_reply!(draft.review['version'])
+      expect(conversation.messages.where(private: false).last.attachments.map { |a| a.file.filename.to_s }).to eq(%w[brand-1.png photo.png])
+    end
+
     it 'posts an answer when no customer reply is needed and leaves the waiting draft alone' do
       described_class.new(conversation, user).perform
       before = notes.pluck(:id, :content)

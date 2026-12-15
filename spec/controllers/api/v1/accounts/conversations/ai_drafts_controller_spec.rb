@@ -15,7 +15,30 @@ RSpec.describe 'Conversation AI prompt', type: :request do
     post url, params: { prompt: ' Ask the size ' }, headers: admin.create_new_auth_token, as: :json
 
     expect(response).to have_http_status(:accepted)
-    expect(Conversations::AiDraft).to have_received(:enqueue).with(conversation.id, admin.id, { 'prompt' => 'Ask the size' })
+    expect(Conversations::AiDraft).to have_received(:enqueue).with(conversation.id, admin.id, { 'prompt' => 'Ask the size', 'blob_ids' => [] })
+  end
+
+  it 'stores the uploaded files and passes them on' do
+    files = [fixture_file_upload(Rails.root.join('spec/assets/avatar.png'), 'image/png')]
+    post url, params: { prompt: 'Send this', files: files }, headers: admin.create_new_auth_token
+
+    expect(response).to have_http_status(:accepted)
+    blob = ActiveStorage::Blob.last
+    expect(blob.filename.to_s).to eq('avatar.png')
+    expect(blob.download).to eq(Rails.root.join('spec/assets/avatar.png').binread)
+    expect(Conversations::AiDraft).to have_received(:enqueue)
+      .with(conversation.id, admin.id, { 'prompt' => 'Send this', 'blob_ids' => [blob.id] })
+  end
+
+  it 'refuses too many files and files this inbox cannot send' do
+    files = Array.new(11) { fixture_file_upload(Rails.root.join('spec/assets/avatar.png'), 'image/png') }
+    post url, params: { prompt: 'Send', files: files }, headers: admin.create_new_auth_token
+    expect(response).to have_http_status(:unprocessable_entity)
+
+    script = Rack::Test::UploadedFile.new(StringIO.new("MZ\x90"), 'application/x-msdownload', original_filename: 'a.exe')
+    post url, params: { prompt: 'Send', files: [script] }, headers: admin.create_new_auth_token
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(Conversations::AiDraft).not_to have_received(:enqueue)
   end
 
   it 'refuses an overlong prompt, a running agent and a signed-out request' do

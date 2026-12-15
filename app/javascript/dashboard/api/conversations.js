@@ -22,10 +22,11 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/${conversationId}/ai_draft`);
   }
 
-  promptAiAgent(conversationId, prompt) {
-    return axios.post(`${this.url}/${conversationId}/ai_draft/prompt`, {
-      prompt,
-    });
+  promptAiAgent(conversationId, prompt, files = []) {
+    const payload = new FormData();
+    payload.append('prompt', prompt);
+    files.forEach(file => payload.append('files[]', file));
+    return axios.post(`${this.url}/${conversationId}/ai_draft/prompt`, payload);
   }
 
   reviseAiDraft(conversationId, noteId, version, feedback) {

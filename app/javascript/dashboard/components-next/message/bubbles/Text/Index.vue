@@ -8,7 +8,7 @@ import AiDraftReview from './AiDraftReview.vue';
 import AttachmentChips from 'next/message/chips/AttachmentChips.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 import PrivateNoteMeta from 'next/message/bubbles/PrivateNoteMeta.vue';
-import { MESSAGE_TYPES } from '../../constants';
+import { ATTACHMENT_TYPES, MESSAGE_TYPES } from '../../constants';
 import { useMessageContext } from '../../provider.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
 
@@ -34,6 +34,15 @@ const isAiDraft = computed(
   () =>
     isPrivate.value &&
     (review.value || content.value?.startsWith('**AI draft for review**\n\n'))
+);
+
+// A draft shows its pictures inside the text; only the files sent along with it get a chip.
+const visibleAttachments = computed(() =>
+  review.value
+    ? attachments.value?.filter(
+        ({ fileType }) => fileType === ATTACHMENT_TYPES.FILE
+      )
+    : attachments.value
 );
 
 const isPrivateEmailNote = computed(
@@ -114,11 +123,7 @@ const handleSeeOriginal = () => {
             :showing-original="renderOriginal"
             @toggle="handleSeeOriginal"
           />
-          <AttachmentChips
-            v-if="!review"
-            :attachments="attachments"
-            class="gap-2"
-          />
+          <AttachmentChips :attachments="visibleAttachments" class="gap-2" />
           <AiDraftReview v-if="isAiDraft" :review="review" />
         </div>
       </div>
@@ -134,11 +139,7 @@ const handleSeeOriginal = () => {
         :showing-original="renderOriginal"
         @toggle="handleSeeOriginal"
       />
-      <AttachmentChips
-        v-if="!review"
-        :attachments="attachments"
-        class="gap-2"
-      />
+      <AttachmentChips :attachments="visibleAttachments" class="gap-2" />
       <AiDraftReview v-if="isAiDraft" :review="review" />
       <template v-if="isTemplate">
         <div

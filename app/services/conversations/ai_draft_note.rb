@@ -9,7 +9,8 @@ class Conversations::AiDraftNote
   FILES_HEADING = '**PRODUCTION FILE (raw, 300 DPI, actual size)**'.freeze
   EMAIL = 'Channel::Email'.freeze
   WIDGET = 'Channel::WebWidget'.freeze
-  CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', 'Channel::Whatsapp'].freeze
+  WHATSAPP = 'Channel::Whatsapp'.freeze
+  CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', WHATSAPP].freeze
   OWNER_ID = 1
   WIDGET_SENDER_ID = 5
   LIST_ITEM = /\A[ \t]*(?:[-*\u2022]|\d+\.)[ \t]+/
@@ -72,6 +73,14 @@ class Conversations::AiDraftNote
     { draft: review.fetch('draft'), feedback: feedback, preview_count: preview_blobs.size }.compact
   end
 
+  # Files that go with the reply as attachments. On the note they always have the type `file`, also when they
+  # are pictures: `image` is for the previews shown inside the text.
+  def reply_files
+    note.attachments.order(:id).includes(file_attachment: :blob).filter_map do |attachment|
+      attachment.file.blob if attachment.file_type == 'file' && attachment.file.attached?
+    end
+  end
+
   # The agent's reply to whoever used the Prompt button, when no customer reply was needed.
   def write_answer!(user:, prompt:, result:)
     images = result.fetch(:previews).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
@@ -96,6 +105,11 @@ class Conversations::AiDraftNote
             end
     files = result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
     uploaded.concat(files)
+    reply_blobs = result.fetch(:attachments).map do |file|
+      next file if file.is_a?(ActiveStorage::Blob)
+
+      ActiveStorage::Blob.create_and_upload!(**file).tap { |blob| uploaded << blob }
+    end
     state = {
       'version' => SecureRandom.uuid, 'draft' => result.fetch(:draft), 'public_id' => public_id,
       'recipient' => recipient, 'points_id' => old_state['points_id'], 'files_id' => old_state['files_id']
@@ -114,15 +128,19 @@ class Conversations::AiDraftNote
       if note
         note.assign_attributes(content: content, content_attributes: note.content_attributes.merge(KEY => state))
         unless result.fetch(:keep_previews)
-          note.attachments.destroy_all
+          note.attachments.destroy(*note.attachments.select(&:image?))
           blobs.each { |blob| note.attachments.build(account: note.account, file_type: :image, file: blob) }
         end
+        note.attachments.destroy(*note.attachments.select { |attachment| attachment.file_type == 'file' })
+        build_reply_files(reply_blobs)
         note.save!
       else
         @note = Messages::MessageBuilder.new(
           user, @conversation,
           { content: content, private: true, message_type: 'outgoing', content_attributes: { KEY => state } }
         ).perform(reused_attachments: blobs)
+        build_reply_files(reply_blobs)
+        note.save!
       end
 
       linked = {
@@ -157,8 +175,16 @@ class Conversations::AiDraftNote
       text = channel == EMAIL ? visible_body : chat_body(draft, blobs)
       sender_id = channel == WIDGET ? WIDGET_SENDER_ID : OWNER_ID
       sender = @conversation.account.users.find(sender_id)
+      files = (channel == EMAIL ? [] : blobs) + reply_files
+      if channel == WHATSAPP
+        # WhatsApp takes one file per message. The text goes last, with the last file.
+        files[0...-1].each do |file|
+          Messages::MessageBuilder.new(sender, @conversation, private: false, message_type: 'outgoing').perform(reused_attachments: [file])
+        end
+        files = files.last(1)
+      end
       reply = Messages::MessageBuilder.new(sender, @conversation, content: text, private: false, message_type: 'outgoing')
-                                      .perform(reused_attachments: channel == EMAIL ? [] : blobs)
+                                      .perform(reused_attachments: files)
       delivery = { 'message_id' => reply.id, 'status' => channel == WIDGET ? 'sent' : 'queued' }
       save_delivery(state, delivery)
       Conversations::AiDraftDeliveryJob.set(wait: 10.seconds).perform_later(note.id, reply.id) unless channel == WIDGET
@@ -196,6 +222,10 @@ class Conversations::AiDraftNote
     note.attachments.order(:id).includes(file_attachment: :blob).filter_map do |attachment|
       attachment.file.blob if attachment.image? && attachment.file.attached?
     end
+  end
+
+  def build_reply_files(blobs)
+    blobs.each { |blob| note.attachments.build(account: note.account, file_type: :file, file: blob) }
   end
 
   def update_points(user, points, id)

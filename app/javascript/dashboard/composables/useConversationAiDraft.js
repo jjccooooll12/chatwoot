@@ -10,7 +10,9 @@ const statusKeys = {
   empty: 'EMPTY',
   stale: 'STALE',
   failed: 'FAILED',
+  rejected: 'REJECTED',
 };
+const requestErrors = { 409: 'stale', 422: 'rejected' };
 
 export const conversationAiDraft = Symbol('conversationAiDraft');
 
@@ -77,7 +79,7 @@ export function useConversationAiDraft() {
     } catch (error) {
       if (generation !== currentGeneration) return false;
       aiDraftRunning.value = false;
-      alertStatus(error.response?.status === 409 ? 'stale' : 'failed');
+      alertStatus(requestErrors[error.response?.status] || 'failed');
       return false;
     }
   }
@@ -85,8 +87,8 @@ export function useConversationAiDraft() {
   const startAiDraft = () =>
     requestDraft(id => ConversationApi.startAiDraft(id));
   // Resolves to true once the agent has the prompt.
-  const promptAiAgent = prompt =>
-    requestDraft(id => ConversationApi.promptAiAgent(id, prompt));
+  const promptAiAgent = (prompt, files) =>
+    requestDraft(id => ConversationApi.promptAiAgent(id, prompt, files));
   const reviseAiDraft = (noteId, version, feedback) =>
     requestDraft(id =>
       ConversationApi.reviseAiDraft(id, noteId, version, feedback)

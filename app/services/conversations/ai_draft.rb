@@ -10,6 +10,8 @@ class Conversations::AiDraft
   MAX_PREVIEWS = 8
   MAX_PREVIEW_BYTES = 2.megabytes
   MAX_FILES = 10
+  # What still goes out as real email attachments (ConversationReplyMailerAttachmentHelper).
+  MAX_UPLOAD_BYTES = 20.megabytes
   MAX_RESPONSE_BYTES = 48.megabytes
 
   def self.webhook_token(account)
@@ -48,9 +50,9 @@ class Conversations::AiDraft
     @user = user
   end
 
-  # request: nil (AI Draft button), a revision of a draft note, or { 'prompt' => text } (Prompt button)
+  # request: nil (AI Draft button), a revision of a draft note, or { 'prompt' => text, 'blob_ids' => [] } (Prompt button)
   def perform(request = nil)
-    return perform_prompt(request['prompt']) if request&.key?('prompt')
+    return perform_prompt(request['prompt'], Array(request['blob_ids'])) if request&.key?('prompt')
 
     perform_draft(request)
   rescue Conversations::AiDraftNote::Conflict
@@ -66,7 +68,7 @@ class Conversations::AiDraft
     return 'empty' if latest_public_id.nil?
 
     edit = review&.revision_context(revision.fetch('feedback'))
-    result = request_agent(revision: edit)
+    result = request_agent(revision: edit, draft_files: review&.reply_files || [])
     (review || Conversations::AiDraftNote.new(@conversation)).write!(
       user: @user, result: result, public_id: latest_public_id, expected_version: revision&.fetch('version')
     )
@@ -74,11 +76,14 @@ class Conversations::AiDraft
   end
 
   # The agent either writes a customer reply, which replaces the draft waiting on the ticket, or answers the agent who asked.
-  def perform_prompt(text)
+  def perform_prompt(text, blob_ids)
+    uploads = ActiveStorage::Blob.where(id: blob_ids).order(:id).to_a
     public_id = public_messages.maximum(:id).to_i
     current = Conversations::AiDraftNote.pending(@conversation)
     version = current&.review&.fetch('version')
-    result = request_agent(prompt: { text: text }.merge(current&.revision_context || {}))
+    result = request_agent(
+      prompt: { text: text }.merge(current&.revision_context || {}), uploads: uploads, draft_files: current&.reply_files || []
+    )
 
     if result[:draft].blank?
       Conversations::AiDraftNote.new(@conversation).write_answer!(user: @user, prompt: text, result: result)
@@ -89,6 +94,8 @@ class Conversations::AiDraft
       user: @user, result: result, public_id: public_id, expected_version: version
     )
     'ready'
+  ensure
+    uploads&.each { |blob| blob.purge_later unless blob.attachments.exists? }
   end
 
   def public_messages
@@ -96,7 +103,7 @@ class Conversations::AiDraft
   end
 
   # The agent reads the ticket, its files and the customer's orders itself.
-  def request_agent(revision: nil, prompt: nil)
+  def request_agent(revision: nil, prompt: nil, uploads: [], draft_files: [])
     token = self.class.webhook_token(@conversation.account)
     raise 'AI draft worker is not configured' if token.blank?
 
@@ -104,6 +111,7 @@ class Conversations::AiDraft
     request.body = {
       revision: revision,
       prompt: prompt,
+      files: uploads.map { |blob| file_payload(blob, 'upload') } + draft_files.map { |blob| file_payload(blob, 'draft') },
       conversation_id: @conversation.id,
       ticket_number: @conversation.additional_attributes['ticket_number'],
       channel: @conversation.inbox.channel_type
@@ -135,8 +143,22 @@ class Conversations::AiDraft
       previews: previews.map { |preview| preview_upload(preview) },
       keep_previews: (revision || prompt&.dig(:draft)).present? && result['keep_previews'] == true,
       points: Array(result['review_points']).grep(String).first(12).map { |point| point.squish.truncate(700) },
-      production_files: Array(result['production_files']).first(MAX_FILES).map { |file| production_upload(file) }
+      production_files: Array(result['production_files']).first(MAX_FILES).map { |file| production_upload(file) },
+      attachments: Array(result['attachments']).map { |file| reply_attachment(file, uploads + draft_files) }
     }
+  end
+
+  def file_payload(blob, source)
+    { id: blob.id, source: source, filename: blob.filename.to_s, data: Base64.strict_encode64(blob.download) }
+  end
+
+  # A file the worker was given comes back as its id and goes out byte for byte; a file the agent made comes with its data.
+  def reply_attachment(file, given)
+    if file['id']
+      return given.find { |blob| blob.id == file['id'] } || raise('AI draft worker returned an unknown attachment')
+    end
+
+    { io: StringIO.new(Base64.strict_decode64(file.fetch('data'))), filename: File.basename(file.fetch('filename').to_s) }
   end
 
   def preview_upload(preview)

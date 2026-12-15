@@ -14,8 +14,17 @@ class Api::V1::Accounts::Conversations::AiDraftsController < Api::V1::Accounts::
     text = params.require(:prompt).to_s.strip
     return head :unprocessable_entity if text.blank? || text.length > 5000
 
-    job = Conversations::AiDraft.enqueue(@conversation.id, Current.user.id, { 'prompt' => text })
-    return render json: { status: 'running' }, status: :conflict unless job
+    files = Array(params[:files])
+    return head :unprocessable_entity unless acceptable_files?(files)
+
+    blobs = files.map do |file|
+      ActiveStorage::Blob.create_and_upload!(io: file, filename: file.original_filename, content_type: file.content_type)
+    end
+    job = Conversations::AiDraft.enqueue(@conversation.id, Current.user.id, { 'prompt' => text, 'blob_ids' => blobs.map(&:id) })
+    unless job
+      blobs.each(&:purge_later)
+      return render json: { status: 'running' }, status: :conflict
+    end
 
     render json: { status: Conversations::AiDraft.status(@conversation.id) }, status: :accepted
   end
@@ -52,6 +61,19 @@ class Api::V1::Accounts::Conversations::AiDraftsController < Api::V1::Accounts::
   end
 
   private
+
+  # Checked before the agent starts, so a file this inbox can't send doesn't cost a whole run.
+  def acceptable_files?(files)
+    return false unless files.all?(ActionDispatch::Http::UploadedFile) && files.size <= Conversations::AiDraft::MAX_FILES
+    return false if files.any? { |file| file.size.zero? } || files.sum(&:size) > Conversations::AiDraft::MAX_UPLOAD_BYTES
+
+    message = Message.new(account: @conversation.account, inbox: @conversation.inbox, conversation: @conversation)
+    files.all? do |file|
+      attachment = Attachment.new(account: message.account, message: message, file: file)
+      attachment.validate
+      attachment.errors[:file].empty?
+    end
+  end
 
   def ensure_available
     head :not_found unless Current.user.is_a?(User) && Conversations::AiDraft.webhook_token(Current.account)
