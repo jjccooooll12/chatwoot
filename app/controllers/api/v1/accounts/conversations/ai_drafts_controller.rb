@@ -10,6 +10,16 @@ class Api::V1::Accounts::Conversations::AiDraftsController < Api::V1::Accounts::
     render json: { status: Conversations::AiDraft.status(@conversation.id) }, status: :accepted
   end
 
+  def prompt
+    text = params.require(:prompt).to_s.strip
+    return head :unprocessable_entity if text.blank? || text.length > 5000
+
+    job = Conversations::AiDraft.enqueue(@conversation.id, Current.user.id, { 'prompt' => text })
+    return render json: { status: 'running' }, status: :conflict unless job
+
+    render json: { status: Conversations::AiDraft.status(@conversation.id) }, status: :accepted
+  end
+
   def revise
     draft = Conversations::AiDraftNote.find(@conversation, params.require(:note_id))
     version = params.require(:version)

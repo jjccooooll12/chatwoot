@@ -22,6 +22,12 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/${conversationId}/ai_draft`);
   }
 
+  promptAiAgent(conversationId, prompt) {
+    return axios.post(`${this.url}/${conversationId}/ai_draft/prompt`, {
+      prompt,
+    });
+  }
+
   reviseAiDraft(conversationId, noteId, version, feedback) {
     return axios.post(`${this.url}/${conversationId}/ai_draft/revise`, {
       note_id: noteId,

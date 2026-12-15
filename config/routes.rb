@@ -161,6 +161,7 @@ Rails.application.routes.draw do
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
               resource :ai_draft, only: [:show, :create] do
+                post :prompt
                 post :revise
                 post :send_reply
               end

@@ -18,12 +18,12 @@ class Conversations::AiDraft
     end.first
   end
 
-  def self.enqueue(conversation_id, user_id, revision = nil)
+  def self.enqueue(conversation_id, user_id, request = nil)
     key = lock_key(conversation_id)
     token = SecureRandom.uuid
     return unless Redis::Alfred.set(key, token, nx: true, ex: JOB_TTL)
 
-    Conversations::AiDraftJob.perform_later(conversation_id, user_id, token, revision)
+    Conversations::AiDraftJob.perform_later(conversation_id, user_id, token, request)
   rescue StandardError
     Redis::Alfred.delete_if_equals(key, token)
     raise
@@ -48,36 +48,62 @@ class Conversations::AiDraft
     @user = user
   end
 
-  def perform(revision = nil)
-    review = Conversations::AiDraftNote.find(@conversation, revision.fetch('note_id')) if revision
-    review&.validate_version!(revision.fetch('version'))
-    latest_public_id = public_messages.maximum(:id)
-    return 'empty' if latest_public_id.nil?
+  # request: nil (AI Draft button), a revision of a draft note, or { 'prompt' => text } (Prompt button)
+  def perform(request = nil)
+    return perform_prompt(request['prompt']) if request&.key?('prompt')
 
-    edit = review&.revision_context(revision.fetch('feedback'))
-    result = request_draft(edit)
-    (review || Conversations::AiDraftNote.new(@conversation)).write!(
-      user: @user, result: result, public_id: latest_public_id, expected_version: revision&.fetch('version')
-    )
-    'ready'
+    perform_draft(request)
   rescue Conversations::AiDraftNote::Conflict
     'stale'
   end
 
   private
 
+  def perform_draft(revision)
+    review = Conversations::AiDraftNote.find(@conversation, revision.fetch('note_id')) if revision
+    review&.validate_version!(revision.fetch('version'))
+    latest_public_id = public_messages.maximum(:id)
+    return 'empty' if latest_public_id.nil?
+
+    edit = review&.revision_context(revision.fetch('feedback'))
+    result = request_agent(revision: edit)
+    (review || Conversations::AiDraftNote.new(@conversation)).write!(
+      user: @user, result: result, public_id: latest_public_id, expected_version: revision&.fetch('version')
+    )
+    'ready'
+  end
+
+  # The agent either writes a customer reply, which replaces the draft waiting on the ticket, or answers the agent who asked.
+  def perform_prompt(text)
+    public_id = public_messages.maximum(:id).to_i
+    current = Conversations::AiDraftNote.pending(@conversation)
+    version = current&.review&.fetch('version')
+    result = request_agent(prompt: { text: text }.merge(current&.revision_context || {}))
+
+    if result[:draft].blank?
+      Conversations::AiDraftNote.new(@conversation).write_answer!(user: @user, prompt: text, result: result)
+      return 'answered'
+    end
+
+    (current || Conversations::AiDraftNote.new(@conversation)).write!(
+      user: @user, result: result, public_id: public_id, expected_version: version
+    )
+    'ready'
+  end
+
   def public_messages
     @conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
   end
 
   # The agent reads the ticket, its files and the customer's orders itself.
-  def request_draft(revision)
+  def request_agent(revision: nil, prompt: nil)
     token = self.class.webhook_token(@conversation.account)
     raise 'AI draft worker is not configured' if token.blank?
 
     request = Net::HTTP::Post.new(WORKER_URI, 'Content-Type' => 'application/json', 'X-Chat-Agent-Token' => token)
     request.body = {
       revision: revision,
+      prompt: prompt,
       conversation_id: @conversation.id,
       ticket_number: @conversation.additional_attributes['ticket_number'],
       channel: @conversation.inbox.channel_type
@@ -96,16 +122,18 @@ class Conversations::AiDraft
     end
 
     result = JSON.parse(body)
-    draft = result.fetch('draft').to_s.strip
-    raise 'AI draft worker returned invalid text' if draft.blank? || draft.length > 10_000
+    draft = result['draft'].to_s.strip
+    answer = prompt ? result['answer'].to_s.strip : ''
+    raise 'AI draft worker returned invalid text' if [draft, answer].one?(&:present?) == false || (draft + answer).length > 10_000
 
     previews = result.fetch('previews', [])
     raise 'AI draft worker returned invalid previews' unless previews.is_a?(Array) && previews.size <= MAX_PREVIEWS
 
     {
       draft: draft,
+      answer: answer,
       previews: previews.map { |preview| preview_upload(preview) },
-      keep_previews: revision.present? && result['keep_previews'] == true,
+      keep_previews: (revision || prompt&.dig(:draft)).present? && result['keep_previews'] == true,
       points: Array(result['review_points']).grep(String).first(12).map { |point| point.squish.truncate(700) },
       production_files: Array(result['production_files']).first(MAX_FILES).map { |file| production_upload(file) }
     }

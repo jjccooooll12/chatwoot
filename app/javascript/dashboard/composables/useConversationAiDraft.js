@@ -6,6 +6,7 @@ import { useAlert } from 'dashboard/composables';
 
 const statusKeys = {
   ready: 'READY',
+  answered: 'ANSWERED',
   empty: 'EMPTY',
   stale: 'STALE',
   failed: 'FAILED',
@@ -63,28 +64,39 @@ export function useConversationAiDraft() {
   });
 
   async function requestDraft(sendRequest) {
-    if (aiDraftRunning.value || !aiDraftAvailable.value) return;
+    if (aiDraftRunning.value || !aiDraftAvailable.value) return false;
     const id = conversationId.value;
     const currentGeneration = generation;
     aiDraftRunning.value = true;
     try {
       await sendRequest(id);
-      if (generation !== currentGeneration) return;
+      if (generation !== currentGeneration) return true;
       useAlert(t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.STARTED'));
       poll(id, currentGeneration, true);
+      return true;
     } catch (error) {
-      if (generation !== currentGeneration) return;
+      if (generation !== currentGeneration) return false;
       aiDraftRunning.value = false;
       alertStatus(error.response?.status === 409 ? 'stale' : 'failed');
+      return false;
     }
   }
 
   const startAiDraft = () =>
     requestDraft(id => ConversationApi.startAiDraft(id));
+  // Resolves to true once the agent has the prompt.
+  const promptAiAgent = prompt =>
+    requestDraft(id => ConversationApi.promptAiAgent(id, prompt));
   const reviseAiDraft = (noteId, version, feedback) =>
     requestDraft(id =>
       ConversationApi.reviseAiDraft(id, noteId, version, feedback)
     );
 
-  return { aiDraftAvailable, aiDraftRunning, startAiDraft, reviseAiDraft };
+  return {
+    aiDraftAvailable,
+    aiDraftRunning,
+    startAiDraft,
+    promptAiAgent,
+    reviseAiDraft,
+  };
 }

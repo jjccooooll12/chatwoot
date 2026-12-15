@@ -17,6 +17,7 @@ import Banner from 'dashboard/components/ui/Banner.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import ResizableEditorWrapper from './ResizableEditorWrapper.vue';
 import SendAsEmailDialog from './SendAsEmailDialog.vue';
+import AiPromptPanel from './AiPromptPanel.vue';
 
 // stores and apis
 import { mapGetters } from 'vuex';
@@ -73,6 +74,7 @@ export default {
     Spinner,
     ResizableEditorWrapper,
     SendAsEmailDialog,
+    AiPromptPanel,
   },
   mixins: [inboxMixin],
   setup() {
@@ -81,6 +83,7 @@ export default {
     const replyBoxRef = ref(null);
     // The ticket composer stays hidden until the agent starts a draft.
     const composerOpen = ref(false);
+    const aiPromptOpen = ref(false);
     const sendAsEmailDialogRef = ref(null);
     const messagesViewRef = useTemplateRef('messagesViewRef');
     const topBannerRef = useTemplateRef('topBannerRef');
@@ -116,6 +119,7 @@ export default {
       resizableEditorWrapperRef,
       replyBoxRef,
       composerOpen,
+      aiPromptOpen,
       sendAsEmailDialogRef,
       messagesViewRef,
       topBannerRef,
@@ -354,6 +358,7 @@ export default {
       this.fetchSuggestions();
       this.messageSentSinceOpened = false;
       this.composerOpen = false;
+      this.aiPromptOpen = false;
       this.showActivities = false;
       this.resetReplyEditorHeight();
       this.hasUserScrolled = false;
@@ -947,6 +952,12 @@ export default {
           v-show="!composerOpen"
           class="list-none pl-0 pr-3 pb-2 pt-2 max-md:pl-3"
         >
+          <AiPromptPanel
+            v-if="aiPromptOpen && aiDraftAvailable"
+            :key="currentChat.id"
+            class="mb-2 md:ms-10"
+            @close="aiPromptOpen = false"
+          />
           <!-- Phones: a messaging-app reply bar - one big field that starts
                a reply, with the other ways to respond as equal pills. -->
           <div class="flex flex-col gap-2 md:hidden">
@@ -1001,6 +1012,16 @@ export default {
                 <span class="truncate">
                   {{ $t(aiDraftRunning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
                 </span>
+              </button>
+              <button
+                v-if="aiDraftAvailable"
+                type="button"
+                class="grid size-10 shrink-0 place-content-center rounded-full bg-n-slate-3 text-fd-primary active:bg-n-slate-4"
+                :aria-label="$t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.PROMPT')"
+                :aria-expanded="aiPromptOpen"
+                @click="aiPromptOpen = !aiPromptOpen"
+              >
+                <span class="i-lucide-bot-message-square size-5" />
               </button>
               <button
                 v-if="canSendAsEmail"
@@ -1071,6 +1092,16 @@ export default {
                         : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
                     )
                   }}
+                </button>
+                <button
+                  v-if="aiDraftAvailable"
+                  type="button"
+                  class="inline-flex h-7 items-center gap-1.5 rounded-md border border-fd-border bg-fd-surface px-2.5 text-xs font-semibold text-fd-primary shadow-sm hover:bg-fd-blueSoft"
+                  :aria-expanded="aiPromptOpen"
+                  @click="aiPromptOpen = !aiPromptOpen"
+                >
+                  <span class="i-lucide-bot-message-square size-3.5" />
+                  {{ $t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.PROMPT') }}
                 </button>
                 <button
                   v-if="canSendAsEmail"

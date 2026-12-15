@@ -2,6 +2,7 @@ require 'digest'
 
 class Conversations::AiDraftNote
   KEY = 'peach_ai_draft'.freeze
+  ANSWER_HEADING = '**Agent answer**'.freeze
   LEGACY_HEADING = "**AI draft for review**\n\n".freeze
   HEADING = '**DRAFT REPLY for review (not sent):**'.freeze
   POINTS_HEADING = '**Points to check before sending**'.freeze
@@ -31,6 +32,19 @@ class Conversations::AiDraftNote
     draft
   end
 
+  # The draft still waiting for approval, if the conversation has not moved on since.
+  def self.pending(conversation)
+    note = conversation.messages.where(private: true, message_type: :outgoing).reorder(id: :desc).limit(50)
+                       .detect { |message| message.content_attributes[KEY].present? }
+    return unless note
+
+    draft = new(conversation, note)
+    draft.validate_version!(draft.review['version'])
+    draft
+  rescue Conflict
+    nil
+  end
+
   def review
     return note.content_attributes[KEY] if note.content_attributes[KEY].present?
     return unless note.content.to_s.start_with?(LEGACY_HEADING)
@@ -49,13 +63,26 @@ class Conversations::AiDraftNote
   def validate_version!(version)
     state = review
     if state['version'] != version || state['delivery'].present? || state['public_id'].blank? ||
-       state['public_id'] != public_messages.maximum(:id) || state['recipient'] != recipient
+       state['public_id'] != latest_public_id || state['recipient'] != recipient
       raise Conflict, 'This draft has changed or the conversation has moved on.'
     end
   end
 
-  def revision_context(feedback)
-    { draft: review.fetch('draft'), feedback: feedback, preview_count: preview_blobs.size }
+  def revision_context(feedback = nil)
+    { draft: review.fetch('draft'), feedback: feedback, preview_count: preview_blobs.size }.compact
+  end
+
+  # The agent's reply to whoever used the Prompt button, when no customer reply was needed.
+  def write_answer!(user:, prompt:, result:)
+    images = result.fetch(:previews).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
+    blobs = images + result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
+    points = result.fetch(:points).map { |point| "- #{point}" }.join("\n")
+    quoted = prompt.lines.map { |line| "> #{line.chomp}" }.join("\n")
+    content = [ANSWER_HEADING, quoted, display_body(result.fetch(:answer), images), points.presence].compact.join("\n\n")
+    Messages::MessageBuilder.new(user, @conversation, content: content, private: true, message_type: 'outgoing')
+                            .perform(reused_attachments: blobs)
+  ensure
+    blobs&.each { |blob| blob.purge_later unless blob.attachments.exists? }
   end
 
   def write!(user:, result:, public_id:, expected_version: nil)
@@ -75,7 +102,7 @@ class Conversations::AiDraftNote
     }
 
     @conversation.with_lock do
-      raise Conflict unless public_id == public_messages.maximum(:id)
+      raise Conflict unless public_id == latest_public_id
 
       if note
         note.reload
@@ -158,6 +185,11 @@ class Conversations::AiDraftNote
 
   def public_messages
     @conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
+  end
+
+  # 0 when nothing was sent or received yet (an order ticket that only has private notes).
+  def latest_public_id
+    public_messages.maximum(:id).to_i
   end
 
   def preview_blobs
