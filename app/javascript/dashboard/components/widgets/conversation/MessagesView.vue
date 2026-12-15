@@ -980,7 +980,7 @@ export default {
             <div class="flex gap-2">
               <button
                 type="button"
-                class="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-n-slate-3 px-2 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1 rounded-full bg-n-slate-3 px-2 text-sm font-medium text-fd-text active:bg-n-slate-4"
                 @click="startCompose('NOTE')"
               >
                 <span
@@ -992,7 +992,7 @@ export default {
               </button>
               <button
                 type="button"
-                class="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-n-slate-3 px-2 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1 rounded-full bg-n-slate-3 px-2 text-sm font-medium text-fd-text active:bg-n-slate-4"
                 @click="startCompose('FORWARD')"
               >
                 <span class="i-lucide-forward size-4 shrink-0 text-fd-muted" />
@@ -1003,7 +1003,7 @@ export default {
               <button
                 v-if="aiDraftAvailable"
                 type="button"
-                class="ml-1 inline-flex items-center rounded-md border border-fd-border bg-fd-surface font-semibold text-fd-primary hover:bg-fd-blueSoft disabled:opacity-60 h-10 min-w-0 flex-1 justify-center gap-1 px-2 text-xs"
+                class="ml-1 inline-flex items-center rounded-md border border-fd-border bg-fd-surface font-semibold text-fd-primary hover:bg-fd-blueSoft disabled:opacity-60 h-10 min-w-0 flex-auto justify-center gap-1 px-2 text-xs"
                 :disabled="aiDraftRunning"
                 :aria-busy="aiDraftRunning"
                 @click="startAiDraft"
@@ -1026,7 +1026,7 @@ export default {
               <button
                 v-if="canSendAsEmail"
                 type="button"
-                class="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-n-slate-3 px-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1.5 rounded-full bg-n-slate-3 px-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
                 @click="openSendAsEmailDialog"
               >
                 <span
