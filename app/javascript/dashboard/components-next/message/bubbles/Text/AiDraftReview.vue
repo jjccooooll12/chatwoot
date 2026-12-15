@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ConversationApi from 'dashboard/api/conversations';
 import { conversationAiDraft } from 'dashboard/composables/useConversationAiDraft';
+import { emitter } from 'shared/helpers/mitt';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Dialog from 'dashboard/components-next/dialog/Dialog.vue';
 import { useMessageContext } from '../../provider';
@@ -12,7 +13,8 @@ const props = defineProps({
 });
 
 const { t } = useI18n();
-const { id, conversationId, currentUserId } = useMessageContext();
+const { id, conversationId, currentUserId, content, attachments } =
+  useMessageContext();
 const { aiDraftRunning, reviseAiDraft } = inject(conversationAiDraft, {});
 const feedback = ref('');
 const dialog = ref(null);
@@ -46,6 +48,13 @@ function revise() {
   if (!hasFeedback.value || isBusy.value || delivery.value) return;
   error.value = '';
   reviseAiDraft(id.value, version.value, feedback.value.trim());
+}
+
+function copyToReply() {
+  emitter.emit('freshdesk:use-ai-draft', {
+    content: content.value,
+    attachments: attachments.value || [],
+  });
 }
 
 function confirmSend() {
@@ -112,6 +121,16 @@ async function send() {
           :label="label('SEND')"
           :disabled="hasFeedback || isBusy"
           @click="confirmSend"
+        />
+        <Button
+          v-if="review"
+          size="sm"
+          variant="faded"
+          color="slate"
+          icon="i-lucide-pencil-line"
+          :label="label('COPY_TO_REPLY')"
+          :disabled="isBusy"
+          @click="copyToReply"
         />
       </div>
       <p v-if="error" class="text-sm text-n-ruby-11" role="alert">

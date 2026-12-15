@@ -1,4 +1,5 @@
 <script>
+import { aiDraftReplyText } from 'dashboard/helper/aiDraftReply';
 import { defineAsyncComponent, useTemplateRef } from 'vue';
 import { mapGetters } from 'vuex';
 import { useAlert } from 'dashboard/composables';
@@ -125,6 +126,7 @@ export default {
       isFocused: false,
       showEmojiPicker: false,
       attachedFiles: [],
+      copiedAiDraft: null,
       isRecordingAudio: false,
       recordingAudioState: '',
       recordingAudioDurationText: '',
@@ -1189,6 +1191,52 @@ export default {
         resource,
         thumb: attachment.thumbUrl || attachment.dataUrl,
       });
+    },
+    // Puts an AI draft in the reply box. Text the agent already typed stays below it;
+    // an earlier copy that wasn't edited is replaced.
+    async useAiDraft({ content, attachments }) {
+      // Switching from a note to a reply first loads that reply's saved text.
+      await this.$nextTick();
+      await this.$nextTick();
+      if (this.isPrivate || this.isEditorDisabled) return;
+
+      const inlineImages = this.isAnEmailChannel;
+      const text = aiDraftReplyText(content, {
+        signature: this.sendWithSignature ? this.messageSignature : '',
+        inlineImages,
+      });
+      const channelType = getEffectiveChannelType(
+        this.channelType,
+        this.inbox?.medium || ''
+      );
+      const typed = removeSignature(
+        this.message || '',
+        this.sendWithSignature ? this.messageSignature : '',
+        channelType
+      ).trim();
+      const earlier = this.copiedAiDraft;
+      const isReplaceable =
+        typed === this.replyGreeting ||
+        (earlier?.conversationId === this.currentChat.id &&
+          earlier.message === this.message);
+      const body = isReplaceable || !typed ? text : `${text}\n\n${typed}`;
+      this.message = this.toggleSignatureForDraft(body);
+
+      // Pictures of an email are already in its text.
+      attachments
+        .filter(({ fileType }) => !inlineImages || fileType !== 'image')
+        .forEach(file =>
+          this.reuseConversationAttachment(file, this.currentChat.id)
+        );
+
+      // The editor may write the same text slightly differently.
+      await this.$nextTick();
+      await this.$nextTick();
+      this.messageEditor?.focusEditor();
+      this.copiedAiDraft = {
+        conversationId: this.currentChat.id,
+        message: this.message,
+      };
     },
     removeAttachment(attachments) {
       this.attachedFiles = attachments;

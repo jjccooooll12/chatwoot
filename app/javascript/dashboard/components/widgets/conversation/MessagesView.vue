@@ -383,6 +383,7 @@ export default {
     emitter.on(BUS_EVENTS.MESSAGE_SENT, this.onMessageSent);
     // Freshdesk: the toolbar's Reply / Note / Forward reveals the composer.
     emitter.on('freshdesk:set-reply-mode', this.startCompose);
+    emitter.on('freshdesk:use-ai-draft', this.onUseAiDraft);
     // Freshdesk: the toolbar's Activities button reveals the hidden activity log.
     emitter.on('freshdesk:toggle-activities', this.onToggleActivities);
   },
@@ -453,6 +454,7 @@ export default {
       emitter.off(BUS_EVENTS.SCROLL_TO_MESSAGE, this.onScrollToMessage);
       emitter.off(BUS_EVENTS.MESSAGE_SENT, this.onMessageSent);
       emitter.off('freshdesk:set-reply-mode', this.startCompose);
+      emitter.off('freshdesk:use-ai-draft', this.onUseAiDraft);
       emitter.off('freshdesk:toggle-activities', this.onToggleActivities);
     },
     onToggleActivities() {
@@ -503,6 +505,11 @@ export default {
         // customer's name.
         { greet: mode !== 'FORWARD' }
       );
+    },
+    // "Copy to reply" on an AI draft note: the reply box opens with that text.
+    onUseAiDraft(draft) {
+      this.startCompose('FORWARD');
+      this.$nextTick(() => this.replyBoxRef?.useAiDraft?.(draft));
     },
     openSendAsEmailDialog() {
       this.sendAsEmailDialogRef?.open();
@@ -1007,11 +1014,21 @@ export default {
                 @click="startAiDraft"
               >
                 <span
-                :class="aiDraftSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-sparkles'"
-                class="size-3.5 shrink-0"
-              />
+                  :class="
+                    aiDraftSpinning
+                      ? 'i-lucide-loader-2 animate-spin'
+                      : 'i-lucide-sparkles'
+                  "
+                  class="size-3.5 shrink-0"
+                />
                 <span class="truncate">
-                  {{ $t(aiDraftSpinning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
+                  {{
+                    $t(
+                      aiDraftSpinning
+                        ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING'
+                        : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
+                    )
+                  }}
                 </span>
               </button>
               <button
@@ -1023,9 +1040,13 @@ export default {
                 @click="aiPromptOpen = !aiPromptOpen"
               >
                 <span
-                :class="aiPromptSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-bot-message-square'"
-                class="size-5"
-              />
+                  :class="
+                    aiPromptSpinning
+                      ? 'i-lucide-loader-2 animate-spin'
+                      : 'i-lucide-bot-message-square'
+                  "
+                  class="size-5"
+                />
               </button>
               <button
                 v-if="canSendAsEmail"
@@ -1089,9 +1110,13 @@ export default {
                   @click="startAiDraft"
                 >
                   <span
-                :class="aiDraftSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-sparkles'"
-                class="size-3.5"
-              />
+                    :class="
+                      aiDraftSpinning
+                        ? 'i-lucide-loader-2 animate-spin'
+                        : 'i-lucide-sparkles'
+                    "
+                    class="size-3.5"
+                  />
                   {{
                     $t(
                       aiDraftSpinning
@@ -1108,9 +1133,13 @@ export default {
                   @click="aiPromptOpen = !aiPromptOpen"
                 >
                   <span
-                :class="aiPromptSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-bot-message-square'"
-                class="size-3.5"
-              />
+                    :class="
+                      aiPromptSpinning
+                        ? 'i-lucide-loader-2 animate-spin'
+                        : 'i-lucide-bot-message-square'
+                    "
+                    class="size-3.5"
+                  />
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.PROMPT') }}
                 </button>
                 <button
