@@ -24,6 +24,14 @@ export function useConversationAiDraft() {
   const conversationId = computed(() => store.getters.getSelectedChat?.id);
   const aiDraftAvailable = ref(false);
   const aiDraftRunning = ref(false);
+  // Which button gets the spinner. After a page reload it is AI Draft.
+  const startedByPrompt = ref(false);
+  const aiPromptSpinning = computed(
+    () => aiDraftRunning.value && startedByPrompt.value
+  );
+  const aiDraftSpinning = computed(
+    () => aiDraftRunning.value && !startedByPrompt.value
+  );
   let timer;
   let generation = 0;
 
@@ -57,6 +65,7 @@ export function useConversationAiDraft() {
       // request failure should not make the feature disappear from the UI.
       aiDraftAvailable.value = Boolean(id);
       aiDraftRunning.value = false;
+      startedByPrompt.value = false;
       if (id) poll(id, generation);
     },
     { immediate: true }
@@ -67,15 +76,15 @@ export function useConversationAiDraft() {
     clearTimeout(timer);
   });
 
-  async function requestDraft(sendRequest) {
+  async function requestDraft(sendRequest, byPrompt = false) {
     if (aiDraftRunning.value || !aiDraftAvailable.value) return false;
     const id = conversationId.value;
     const currentGeneration = generation;
+    startedByPrompt.value = byPrompt;
     aiDraftRunning.value = true;
     try {
       await sendRequest(id);
       if (generation !== currentGeneration) return true;
-      useAlert(t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.STARTED'));
       poll(id, currentGeneration, true);
       return true;
     } catch (error) {
@@ -90,7 +99,7 @@ export function useConversationAiDraft() {
     requestDraft(id => ConversationApi.startAiDraft(id));
   // Resolves to true once the agent has the prompt.
   const promptAiAgent = (prompt, files) =>
-    requestDraft(id => ConversationApi.promptAiAgent(id, prompt, files));
+    requestDraft(id => ConversationApi.promptAiAgent(id, prompt, files), true);
   const reviseAiDraft = (noteId, version, feedback) =>
     requestDraft(id =>
       ConversationApi.reviseAiDraft(id, noteId, version, feedback)
@@ -99,6 +108,8 @@ export function useConversationAiDraft() {
   return {
     aiDraftAvailable,
     aiDraftRunning,
+    aiDraftSpinning,
+    aiPromptSpinning,
     startAiDraft,
     promptAiAgent,
     reviseAiDraft,

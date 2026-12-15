@@ -1006,9 +1006,12 @@ export default {
                 :aria-busy="aiDraftRunning"
                 @click="startAiDraft"
               >
-                <span class="i-lucide-sparkles size-3.5 shrink-0" />
+                <span
+                :class="aiDraftSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-sparkles'"
+                class="size-3.5 shrink-0"
+              />
                 <span class="truncate">
-                  {{ $t(aiDraftRunning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
+                  {{ $t(aiDraftSpinning ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING' : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON') }}
                 </span>
               </button>
               <button
@@ -1019,7 +1022,10 @@ export default {
                 :aria-expanded="aiPromptOpen"
                 @click="aiPromptOpen = !aiPromptOpen"
               >
-                <span class="i-lucide-bot-message-square size-5" />
+                <span
+                :class="aiPromptSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-bot-message-square'"
+                class="size-5"
+              />
               </button>
               <button
                 v-if="canSendAsEmail"
@@ -1082,10 +1088,13 @@ export default {
                   :aria-busy="aiDraftRunning"
                   @click="startAiDraft"
                 >
-                  <span class="i-lucide-sparkles size-3.5" />
+                  <span
+                :class="aiDraftSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-sparkles'"
+                class="size-3.5"
+              />
                   {{
                     $t(
-                      aiDraftRunning
+                      aiDraftSpinning
                         ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING'
                         : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
                     )
@@ -1098,7 +1107,10 @@ export default {
                   :aria-expanded="aiPromptOpen"
                   @click="aiPromptOpen = !aiPromptOpen"
                 >
-                  <span class="i-lucide-bot-message-square size-3.5" />
+                  <span
+                :class="aiPromptSpinning ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-bot-message-square'"
+                class="size-3.5"
+              />
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.PROMPT') }}
                 </button>
                 <button

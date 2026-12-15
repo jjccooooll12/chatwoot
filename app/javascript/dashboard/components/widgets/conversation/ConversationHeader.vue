@@ -36,7 +36,8 @@ const emit = defineEmits(['toggleProperties']);
 
 const { t } = useI18n();
 const store = useStore();
-const { aiDraftAvailable, aiDraftRunning, startAiDraft } = inject(conversationAiDraft, {});
+const { aiDraftAvailable, aiDraftRunning, aiDraftSpinning, startAiDraft } =
+  inject(conversationAiDraft, {});
 const route = useRoute();
 const router = useRouter();
 
@@ -287,10 +288,17 @@ const onTicketMerged = async (
           :disabled="aiDraftRunning"
           @click="startAiDraft"
         >
-          <span class="i-lucide-sparkles size-3.5" />
+          <span
+            :class="
+              aiDraftSpinning
+                ? 'i-lucide-loader-2 animate-spin'
+                : 'i-lucide-sparkles'
+            "
+            class="size-3.5"
+          />
           {{
             t(
-              aiDraftRunning
+              aiDraftSpinning
                 ? 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.RUNNING'
                 : 'CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.BUTTON'
             )
