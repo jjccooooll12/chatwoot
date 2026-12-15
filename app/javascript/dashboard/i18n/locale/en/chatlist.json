@@ -87,6 +87,7 @@
       "AI_DRAFT": {
         "BUTTON": "AI Draft",
         "RUNNING": "Drafting…",
+        "STARTED": "The agent is working on it. This can take 5 to 25 minutes, and you can leave this ticket meanwhile.",
         "READY": "AI draft saved as a private note.",
         "EMPTY": "Add a message to the conversation before drafting.",
         "STALE": "The conversation changed while drafting. Try again for the latest messages.",

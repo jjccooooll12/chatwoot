@@ -69,7 +69,9 @@ export function useConversationAiDraft() {
     aiDraftRunning.value = true;
     try {
       await sendRequest(id);
-      if (generation === currentGeneration) poll(id, currentGeneration, true);
+      if (generation !== currentGeneration) return;
+      useAlert(t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.STARTED'));
+      poll(id, currentGeneration, true);
     } catch (error) {
       if (generation !== currentGeneration) return;
       aiDraftRunning.value = false;

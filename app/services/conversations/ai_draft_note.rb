@@ -5,6 +5,7 @@ class Conversations::AiDraftNote
   LEGACY_HEADING = "**AI draft for review**\n\n".freeze
   HEADING = '**DRAFT REPLY for review (not sent):**'.freeze
   POINTS_HEADING = '**Points to check before sending**'.freeze
+  FILES_HEADING = '**PRODUCTION FILE (raw, 300 DPI, actual size)**'.freeze
   EMAIL = 'Channel::Email'.freeze
   WIDGET = 'Channel::WebWidget'.freeze
   CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', 'Channel::Whatsapp'].freeze
@@ -64,11 +65,13 @@ class Conversations::AiDraftNote
               preview_blobs
             else
               result.fetch(:previews).each { |preview| uploaded << ActiveStorage::Blob.create_and_upload!(**preview) }
-              uploaded
+              uploaded.dup
             end
+    files = result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
+    uploaded.concat(files)
     state = {
       'version' => SecureRandom.uuid, 'draft' => result.fetch(:draft), 'public_id' => public_id,
-      'recipient' => recipient, 'points_id' => old_state['points_id']
+      'recipient' => recipient, 'points_id' => old_state['points_id'], 'files_id' => old_state['files_id']
     }
 
     @conversation.with_lock do
@@ -95,11 +98,11 @@ class Conversations::AiDraftNote
         ).perform(reused_attachments: blobs)
       end
 
-      points = (result.fetch(:points) + [result[:preview_status].presence]).compact
-      points_id = update_points(user, points, state['points_id'])
-      if points_id != state['points_id']
-        note.update!(content_attributes: note.content_attributes.merge(KEY => state.merge('points_id' => points_id)))
-      end
+      linked = {
+        'points_id' => update_points(user, result.fetch(:points), state['points_id']),
+        'files_id' => update_files(user, files, state['files_id'])
+      }
+      note.update!(content_attributes: note.content_attributes.merge(KEY => state.merge(linked))) if linked != state.slice(*linked.keys)
     end
   ensure
     uploaded&.each { |blob| blob.purge_later unless blob.attachments.exists? }
@@ -177,6 +180,15 @@ class Conversations::AiDraftNote
     end
 
     Messages::MessageBuilder.new(user, @conversation, content: content, private: true, message_type: 'outgoing').perform.id
+  end
+
+  # A new version replaces the previous raw files; without new files the current note stays.
+  def update_files(user, blobs, id)
+    return id if blobs.empty?
+
+    @conversation.messages.where(private: true, message_type: :outgoing).find_by(id: id)&.destroy!
+    Messages::MessageBuilder.new(user, @conversation, content: FILES_HEADING, private: true, message_type: 'outgoing')
+                            .perform(reused_attachments: blobs).id
   end
 
   def validate_markers!(text, blobs)
