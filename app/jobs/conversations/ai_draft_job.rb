@@ -19,9 +19,20 @@ class Conversations::AiDraftJob < ApplicationJob
     context = { user: user, account: conversation.account, account_user: account_user }
     return 'failed' unless ConversationPolicy.new(context, conversation).show?
 
-    Conversations::AiDraft.new(conversation, user).perform(request)
+    status = Conversations::AiDraft.new(conversation, user).perform(request)
+    log_failure(conversation, user, request, Conversations::AiDraftFailureNote::REASONS[status])
+    status
   rescue StandardError => e
     Rails.logger.warn("[AI draft] Conversation #{conversation_id}: #{e.class}")
+    log_failure(conversation, user, request, Conversations::AiDraftFailureNote.reason_for(e))
     'failed'
+  end
+
+  def log_failure(conversation, user, request, reason)
+    return if reason.blank? || conversation.nil? || user.nil?
+
+    Conversations::AiDraftFailureNote.new(conversation, user).add!(request, reason)
+  rescue StandardError => e
+    Rails.logger.warn("[AI draft] Conversation #{conversation.id}: failure note not saved: #{e.class}")
   end
 end

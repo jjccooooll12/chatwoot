@@ -9,7 +9,9 @@ const statusKeys = {
   answered: 'ANSWERED',
   empty: 'EMPTY',
   stale: 'STALE',
-  failed: 'FAILED',
+  // The agent itself failed: the server has logged why in a private note.
+  failed: 'AGENT_FAILED',
+  unreachable: 'FAILED',
   rejected: 'REJECTED',
 };
 const requestErrors = { 409: 'stale', 422: 'rejected' };
@@ -42,7 +44,7 @@ export function useConversationAiDraft() {
     } catch {
       if (generation !== currentGeneration) return;
       aiDraftRunning.value = false;
-      if (notify) alertStatus('failed');
+      if (notify) alertStatus('unreachable');
     }
   };
 
@@ -79,7 +81,7 @@ export function useConversationAiDraft() {
     } catch (error) {
       if (generation !== currentGeneration) return false;
       aiDraftRunning.value = false;
-      alertStatus(requestErrors[error.response?.status] || 'failed');
+      alertStatus(requestErrors[error.response?.status] || 'unreachable');
       return false;
     }
   }

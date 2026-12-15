@@ -14,6 +14,9 @@ class Conversations::AiDraft
   MAX_UPLOAD_BYTES = 20.megabytes
   MAX_RESPONSE_BYTES = 48.megabytes
 
+  # Its message is the reason in plain words, shown to the agent who asked.
+  class WorkerError < StandardError; end
+
   def self.webhook_token(account)
     account.webhooks.filter_map do |webhook|
       webhook.url.match(%r{\Ahttps://[^/]+/chat-agent-hook/([a-zA-Z0-9_-]+)\z})&.[](1)
@@ -120,7 +123,7 @@ class Conversations::AiDraft
     body = +''
     Net::HTTP.start(WORKER_URI.host, WORKER_URI.port, open_timeout: 5, read_timeout: READ_TIMEOUT) do |http|
       http.request(request) do |response|
-        raise "AI draft worker returned #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+        raise WorkerError, worker_error(response) unless response.is_a?(Net::HTTPSuccess)
 
         response.read_body do |chunk|
           body << chunk
@@ -146,6 +149,12 @@ class Conversations::AiDraft
       production_files: Array(result['production_files']).first(MAX_FILES).map { |file| production_upload(file) },
       attachments: Array(result['attachments']).map { |file| reply_attachment(file, uploads + draft_files) }
     }
+  end
+
+  def worker_error(response)
+    JSON.parse(response.read_body).fetch('error').to_s.squish.truncate(700)
+  rescue JSON::ParserError, KeyError, TypeError
+    "The agent server returned error #{response.code}."
   end
 
   def file_payload(blob, source)
