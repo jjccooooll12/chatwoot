@@ -10,10 +10,14 @@ const { t } = useI18n();
 const { aiDraftRunning, promptAiAgent } = inject(conversationAiDraft, {});
 const prompt = ref('');
 const textarea = ref(null);
+const form = ref(null);
 const canRun = computed(() => prompt.value.trim() && !aiDraftRunning?.value);
 const label = key => t(`CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.${key}`);
 
-onMounted(() => textarea.value?.focus());
+onMounted(() => {
+  textarea.value?.focus({ preventScroll: true });
+  form.value?.scrollIntoView({ block: 'end' });
+});
 
 async function run() {
   if (!canRun.value) return;
@@ -24,6 +28,7 @@ async function run() {
 
 <template>
   <form
+    ref="form"
     class="flex flex-col gap-2 rounded-lg border border-fd-border bg-fd-surface p-3 shadow-sm"
     @submit.prevent="run"
     @keydown.esc.stop="emit('close')"
