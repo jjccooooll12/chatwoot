@@ -1,5 +1,12 @@
 <script setup>
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { conversationAiDraft } from 'dashboard/composables/useConversationAiDraft';
 import { useAlert } from 'dashboard/composables';
@@ -23,9 +30,11 @@ const isDragging = ref(false);
 const canRun = computed(() => prompt.value.trim() && !aiDraftRunning?.value);
 const label = key => t(`CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.${key}`);
 
+const showButtons = () => form.value?.scrollIntoView({ block: 'end' });
+
 onMounted(() => {
   textarea.value?.focus({ preventScroll: true });
-  form.value?.scrollIntoView({ block: 'end' });
+  showButtons();
 });
 
 const release = items =>
@@ -51,6 +60,7 @@ function addFiles(fileList) {
       thumb: URL.createObjectURL(file),
     })),
   ];
+  nextTick(showButtons);
 }
 
 function keepAttachments(kept) {
