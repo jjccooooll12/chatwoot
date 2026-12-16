@@ -65,7 +65,7 @@ describe('usePullUpToRefresh', () => {
 
   it('tells the agent when letting go will refresh', () => {
     touch(row(), 'touchstart', 600);
-    touch(row(), 'touchmove', 560);
+    touch(row(), 'touchmove', 570);
     expect([pull.isPulling.value, pull.isReady.value]).toEqual([true, false]);
     touch(row(), 'touchmove', 600 - PULL_THRESHOLD);
     expect(pull.isReady.value).toBe(true);
@@ -79,11 +79,34 @@ describe('usePullUpToRefresh', () => {
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('ignores a scroll that starts above the bottom', () => {
+  it('refreshes when one movement scrolls to the end and keeps pulling', () => {
     setScroll(list(), { top: 300 });
     touch(row(), 'touchstart', 600);
+    touch(row(), 'touchmove', 400);
     setScroll(list(), { top: 600 });
     touch(row(), 'touchmove', 300);
+    expect(pull.isPulling.value).toBe(false);
+    touch(row(), 'touchmove', 300 - PULL_THRESHOLD);
+    touch(row(), 'touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps following the finger when the touched row is removed', () => {
+    const touched = row();
+    touch(touched, 'touchstart', 600);
+    touched.remove();
+    touch(touched, 'touchmove', 400);
+    touch(touched, 'touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a scroll that only just reaches the end', () => {
+    setScroll(list(), { top: 300 });
+    touch(row(), 'touchstart', 600);
+    touch(row(), 'touchmove', 400);
+    setScroll(list(), { top: 600 });
+    touch(row(), 'touchmove', 300);
+    touch(row(), 'touchmove', 300 - PULL_THRESHOLD + 1);
     touch(row(), 'touchend');
     expect(onRefresh).not.toHaveBeenCalled();
   });

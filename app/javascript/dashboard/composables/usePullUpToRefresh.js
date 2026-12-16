@@ -1,52 +1,88 @@
 import { computed, ref, watch } from 'vue';
 
 // FRESHDESK-SKIN: phone browsers refresh when the page is pulled down from the
-// top; this is the same gesture at the bottom. A drag that starts with the
-// page already at its end, and travels this far up, refreshes on release.
-export const PULL_THRESHOLD = 90;
+// top; this is the same gesture at the bottom. Once the page has reached its
+// end, dragging this much further up refreshes on release - in the same
+// movement that scrolled there, or in a new one.
+export const PULL_THRESHOLD = 70;
 // Small drags are taps or scroll jitter: show nothing until then.
-const HINT_DISTANCE = 24;
+const HINT_DISTANCE = 16;
 const BOTTOM_TOLERANCE = 2;
 
 // Typing areas keep their own gestures, and a refresh there could lose text.
 const IGNORED_TARGETS =
-  'input, textarea, select, [contenteditable="true"], [data-freshdesk-composer], [aria-busy="true"]';
+  'input, textarea, select, [contenteditable="true"], [data-freshdesk-composer]';
 
-const isScrollable = el => {
-  if (el.scrollHeight <= el.clientHeight + BOTTOM_TOLERANCE) return false;
-  return /^(auto|scroll)$/.test(getComputedStyle(el).overflowY);
-};
-
-const isAtBottom = el =>
+const isAtEnd = el =>
+  el.getAttribute('aria-busy') !== 'true' &&
   el.scrollHeight - el.clientHeight - el.scrollTop <= BOTTOM_TOLERANCE;
 
-const isTyping = () =>
-  Boolean(
-    document.activeElement?.matches?.(
-      'input, textarea, [contenteditable="true"]'
-    )
+const isTyping = () => {
+  const el = document.activeElement;
+  return Boolean(
+    el?.matches?.('input, textarea, [contenteditable="true"]') &&
+      // Safari can leave the focus on an editor that has since been hidden.
+      el.getClientRects().length
   );
+};
 
 export function usePullUpToRefresh(containerRef, { onRefresh, isDisabled }) {
   const distance = ref(0);
   const isRefreshing = ref(false);
-  let start = null;
+  // Everything that can scroll between the finger and the container.
+  let scrollers = [];
+  // Where the finger was when the page reached its end.
+  let anchor = null;
+  let stopTracking = () => {};
 
   const reset = () => {
-    start = null;
+    stopTracking();
+    stopTracking = () => {};
+    scrollers = [];
+    anchor = null;
     distance.value = 0;
   };
 
-  // Everything that can scroll between the finger and the container must
-  // already be at its end, otherwise the drag is an ordinary scroll.
-  const isPageAtBottom = target => {
+  const findScrollers = target => {
+    const found = [];
     let el = target;
     while (el) {
-      if (isScrollable(el) && !isAtBottom(el)) return false;
+      if (/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) {
+        found.push(el);
+      }
       if (el === containerRef.value) break;
       el = el.parentElement;
     }
-    return true;
+    return found;
+  };
+
+  const track = ({ clientX: x, clientY: y }) => {
+    if (!scrollers.every(isAtEnd)) {
+      anchor = null;
+      distance.value = 0;
+      return;
+    }
+    anchor = anchor || { x, y };
+    const up = anchor.y - y;
+    const sideways = Math.abs(x - anchor.x);
+    distance.value = up > HINT_DISTANCE && up > sideways ? up : 0;
+  };
+
+  const onTouchMove = event => {
+    if (event.touches.length === 1) track(event.touches[0]);
+    else reset();
+  };
+
+  const onTouchEnd = () => {
+    // Checked again: more tickets may have loaded below since the last move.
+    const shouldRefresh =
+      distance.value >= PULL_THRESHOLD &&
+      !isDisabled() &&
+      scrollers.every(isAtEnd);
+    reset();
+    if (!shouldRefresh) return;
+    isRefreshing.value = true;
+    onRefresh();
   };
 
   const onTouchStart = event => {
@@ -56,54 +92,35 @@ export function usePullUpToRefresh(containerRef, { onRefresh, isDisabled }) {
     }
     const { target } = event;
     if (target.closest(IGNORED_TARGETS) || isTyping()) return;
-    if (!isPageAtBottom(target)) return;
-    const { clientX, clientY } = event.touches[0];
-    start = { x: clientX, y: clientY, target };
+
+    scrollers = findScrollers(target);
+    // Listened for on the touched element itself: the ticket list removes
+    // cards that scroll away, and a removed element's touches no longer
+    // bubble up to the container.
+    const listeners = {
+      touchmove: onTouchMove,
+      touchend: onTouchEnd,
+      touchcancel: reset,
+    };
+    Object.entries(listeners).forEach(([name, listener]) =>
+      target.addEventListener(name, listener, { passive: true })
+    );
+    stopTracking = () =>
+      Object.entries(listeners).forEach(([name, listener]) =>
+        target.removeEventListener(name, listener)
+      );
+    track(event.touches[0]);
   };
 
-  const onTouchMove = event => {
-    if (!start) return;
-    if (event.touches.length !== 1) {
-      reset();
-      return;
-    }
-    const { clientX, clientY } = event.touches[0];
-    const up = start.y - clientY;
-    const sideways = Math.abs(clientX - start.x);
-    distance.value = up > HINT_DISTANCE && up > sideways ? up : 0;
-  };
-
-  const onTouchEnd = () => {
-    // Checked again: more tickets may have loaded below during the drag.
-    const shouldRefresh =
-      start &&
-      distance.value >= PULL_THRESHOLD &&
-      !isDisabled() &&
-      isPageAtBottom(start.target);
-    reset();
-    if (!shouldRefresh) return;
-    isRefreshing.value = true;
-    onRefresh();
-  };
-
-  const listeners = {
-    touchstart: onTouchStart,
-    touchmove: onTouchMove,
-    touchend: onTouchEnd,
-    touchcancel: reset,
-  };
   watch(
     containerRef,
     (el, _, onCleanup) => {
       if (!el) return;
-      Object.entries(listeners).forEach(([name, listener]) =>
-        el.addEventListener(name, listener, { passive: true })
-      );
-      onCleanup(() =>
-        Object.entries(listeners).forEach(([name, listener]) =>
-          el.removeEventListener(name, listener)
-        )
-      );
+      el.addEventListener('touchstart', onTouchStart, { passive: true });
+      onCleanup(() => {
+        el.removeEventListener('touchstart', onTouchStart);
+        reset();
+      });
     },
     { immediate: true }
   );
