@@ -99,7 +99,7 @@ const toggleLanguageVisibility = key => {
   >
     <div class="flex flex-col gap-1">
       <h3
-        class="px-2 pb-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted"
+        class="px-2 pb-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted max-md:text-sm"
       >
         {{ t('CHAT_LIST.FRESHDESK_PANEL.STATUS_HEADING') }}
       </h3>
@@ -112,7 +112,7 @@ const toggleLanguageVisibility = key => {
 
     <div class="flex flex-col gap-1">
       <h3
-        class="px-2 pb-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted"
+        class="px-2 pb-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted max-md:text-sm"
       >
         {{ t('CHAT_LIST.FRESHDESK_PANEL.ASSIGNEE_HEADING') }}
       </h3>
@@ -126,18 +126,18 @@ const toggleLanguageVisibility = key => {
     <div class="flex flex-col gap-1">
       <div class="flex items-center justify-between px-2 pb-1">
         <h3
-          class="text-xxs font-semibold uppercase tracking-wide text-fd-muted"
+          class="text-xxs font-semibold uppercase tracking-wide text-fd-muted max-md:text-sm"
         >
           {{ t('CHAT_LIST.FRESHDESK_PANEL.CHATS_HEADING') }}
         </h3>
         <div class="relative">
           <button
             type="button"
-            class="grid size-5 shrink-0 place-content-center rounded text-fd-muted hover:bg-fd-background hover:text-fd-text"
+            class="grid size-5 shrink-0 place-content-center rounded text-fd-muted max-md:size-11 hover:bg-fd-background hover:text-fd-text"
             :title="t('CHAT_LIST.FRESHDESK_PANEL.CHAT_LANGUAGE_SETTINGS')"
             @click="languageSettingsOpen = !languageSettingsOpen"
           >
-            <Icon icon="i-lucide-settings" class="size-3.5" />
+            <Icon icon="i-lucide-settings" class="size-3.5 max-md:size-5" />
           </button>
           <template v-if="languageSettingsOpen">
             <button
@@ -147,20 +147,20 @@ const toggleLanguageVisibility = key => {
               @click="languageSettingsOpen = false"
             />
             <ul
-              class="absolute right-0 top-6 z-50 m-0 w-48 list-none rounded-md border border-fd-border bg-fd-surface p-1 shadow-lg"
+              class="absolute right-0 top-6 z-50 m-0 w-48 max-md:top-11 max-md:w-64 list-none rounded-md border border-fd-border bg-fd-surface p-1 shadow-lg"
             >
               <li
-                class="px-2 py-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted"
+                class="px-2 py-1 text-xxs font-semibold uppercase tracking-wide text-fd-muted max-md:text-sm"
               >
                 {{ t('CHAT_LIST.FRESHDESK_PANEL.CHAT_LANGUAGE_SETTINGS') }}
               </li>
               <li v-for="item in chatLanguageItems" :key="item.key">
                 <label
-                  class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-fd-text hover:bg-n-slate-3"
+                  class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-fd-text hover:bg-n-slate-3 max-md:min-h-11 max-md:text-base"
                 >
                   <input
                     type="checkbox"
-                    class="size-3.5 shrink-0"
+                    class="size-3.5 shrink-0 max-md:size-5"
                     :checked="visibleChatLanguageKeys.includes(item.key)"
                     @change="toggleLanguageVisibility(item.key)"
                   />
@@ -182,14 +182,14 @@ const toggleLanguageVisibility = key => {
         v-for="item in visibleChatLanguageItems"
         :key="item.key"
         type="button"
-        class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors"
+        class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors max-md:min-h-12 max-md:gap-3 max-md:text-base"
         :class="rowClass(item.key === activeChatLanguage)"
         @click="emit('changeChatLanguage', item.key)"
       >
         <span class="shrink-0">{{ item.flag }}</span>
         <span class="flex-1 truncate">{{ item.name }}</span>
         <span
-          class="shrink-0 rounded-md bg-fd-background px-1.5 py-0.5 text-xxs font-medium text-fd-muted"
+          class="shrink-0 rounded-md bg-fd-background px-1.5 py-0.5 text-xxs font-medium text-fd-muted max-md:text-sm"
         >
           {{ item.count }}
         </span>
@@ -198,7 +198,7 @@ const toggleLanguageVisibility = key => {
 
     <button
       type="button"
-      class="mt-auto inline-flex items-center justify-center gap-2 rounded-lg border border-fd-border bg-fd-surface px-2 py-2 text-sm font-medium text-fd-text hover:border-fd-primary hover:text-fd-primary"
+      class="mt-auto inline-flex items-center justify-center gap-2 rounded-lg border border-fd-border bg-fd-surface px-2 py-2 text-sm font-medium text-fd-text hover:border-fd-primary hover:text-fd-primary max-md:min-h-12 max-md:text-base"
       @click="emit('openFilters')"
     >
       <Icon icon="i-lucide-list-filter" class="size-4" />

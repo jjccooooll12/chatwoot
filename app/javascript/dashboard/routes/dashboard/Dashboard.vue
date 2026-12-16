@@ -24,6 +24,7 @@ const FloatingCallWidget = defineAsyncComponent(
 import CopilotLauncher from 'dashboard/components-next/copilot/CopilotLauncher.vue';
 import CopilotContainer from 'dashboard/components/copilot/CopilotContainer.vue';
 
+import PullUpToRefresh from 'dashboard/components/PullUpToRefresh.vue';
 import MobileSidebarLauncher from 'dashboard/components-next/sidebar/MobileSidebarLauncher.vue';
 import { useCallsStore } from 'dashboard/stores/calls';
 
@@ -38,8 +39,10 @@ export default {
     CopilotContainer,
     FloatingCallWidget,
     MobileSidebarLauncher,
+    PullUpToRefresh,
   },
   setup() {
+    const mainRef = ref(null);
     const upgradePageRef = ref(null);
     const { uiSettings, updateUISettings } = useUISettings();
     const { accountId } = useAccount();
@@ -57,6 +60,7 @@ export default {
       updateUISettings,
       accountId,
       upgradePageRef,
+      mainRef,
       windowWidth,
       isMobileSidebarOpen,
       hasHeaderToggle,
@@ -150,6 +154,7 @@ export default {
     />
 
     <main
+      ref="mainRef"
       class="flex flex-1 h-full w-full min-h-0 px-0 overflow-hidden bg-n-surface-1"
     >
       <UpgradePage
@@ -173,6 +178,11 @@ export default {
         />
         <CopilotContainer />
         <FloatingCallWidget v-if="hasActiveCall || hasIncomingCall" />
+        <!-- A reload would drop a call in progress. -->
+        <PullUpToRefresh
+          :container="mainRef"
+          :disabled="hasActiveCall || hasIncomingCall"
+        />
       </template>
       <AddAccountModal
         :show="showCreateAccountModal"

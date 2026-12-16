@@ -163,10 +163,10 @@ const rangeLabel = computed(() => {
       <!-- Phones: the status/assignee/language column becomes a sheet. -->
       <button
         type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-fd-border bg-fd-surface px-2.5 text-xs font-medium text-fd-text hover:border-fd-primary md:hidden"
+        class="inline-flex h-11 items-center gap-2 rounded-lg border border-fd-border bg-fd-surface px-4 text-base font-medium text-fd-text hover:border-fd-primary md:hidden"
         @click="emit('openFilters')"
       >
-        <span class="i-lucide-sliders-horizontal size-3.5 text-fd-muted" />
+        <span class="i-lucide-sliders-horizontal size-5 text-fd-muted" />
         {{ t('CHAT_LIST.FRESHDESK_MOBILE.FILTERS') }}
       </button>
     </div>

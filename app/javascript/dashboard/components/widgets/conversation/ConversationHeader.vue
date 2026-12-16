@@ -356,10 +356,11 @@ const onTicketMerged = async (
           <span class="i-lucide-chevron-right size-3.5" />
         </button>
         <!-- Phones: the way into every ticket property, so a full-size
-             touch target in the brand colour. -->
+             touch target in the brand colour. Gone from xl up, where the
+             properties and contact info are already on the page. -->
         <button
           type="button"
-          class="grid size-11 place-content-center rounded-lg border border-fd-primary/40 bg-fd-blueSoft text-fd-primary shadow-sm hover:bg-n-slate-2 hover:text-fd-text md:size-7 md:rounded-md md:border-fd-border md:bg-fd-surface md:text-fd-muted"
+          class="grid size-11 place-content-center rounded-lg border border-fd-primary/40 bg-fd-blueSoft text-fd-primary shadow-sm hover:bg-n-slate-2 hover:text-fd-text md:size-7 md:rounded-md md:border-fd-border md:bg-fd-surface md:text-fd-muted xl:hidden"
           :aria-label="t('CHAT_LIST.FRESHDESK_MOBILE.TICKET_DETAILS')"
           @click="emit('toggleProperties')"
         >
