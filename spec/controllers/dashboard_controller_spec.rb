@@ -6,6 +6,11 @@ describe '/app/login', type: :request do
       get '/app/login'
       expect(response).to have_http_status(:success)
     end
+
+    it 'never lets a browser start the app from a saved copy' do
+      get '/app/login'
+      expect(response.headers['Cache-Control']).to eq('no-store')
+    end
   end
 
   context 'with DEFAULT_LOCALE' do

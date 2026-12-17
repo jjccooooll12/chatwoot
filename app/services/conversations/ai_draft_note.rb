@@ -187,7 +187,7 @@ class Conversations::AiDraftNote
                                       .perform(reused_attachments: files)
       delivery = { 'message_id' => reply.id, 'status' => channel == WIDGET ? 'sent' : 'queued' }
       save_delivery(state, delivery)
-      Conversations::AiDraftDeliveryJob.set(wait: 10.seconds).perform_later(note.id, reply.id) unless channel == WIDGET
+      follow_up_delivery(reply)
       delivery
     end
   end
@@ -199,6 +199,16 @@ class Conversations::AiDraftNote
   end
 
   private
+
+  # A chat reply has no delivery to wait for, so an open chat goes to Pending here;
+  # for the other channels the delivery job does it.
+  def follow_up_delivery(reply)
+    if channel == WIDGET
+      @conversation.pending! if @conversation.open?
+    else
+      Conversations::AiDraftDeliveryJob.set(wait: 10.seconds).perform_later(note.id, reply.id)
+    end
+  end
 
   def channel
     @conversation.inbox.channel_type

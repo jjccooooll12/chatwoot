@@ -63,6 +63,7 @@ import {
 
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
 import { LocalStorage } from 'shared/helpers/localStorage';
+import { preparePendingAfterReply } from 'dashboard/helper/pendingAfterReply';
 import { emitter } from 'shared/helpers/mitt';
 const EmojiIconPicker = defineAsyncComponent(
   () =>
@@ -846,6 +847,10 @@ export default {
         return;
       }
       const conversationId = this.currentChat.id;
+      // Private notes are internal: adding one leaves the status alone.
+      const pendingAfterReply = this.isPrivate
+        ? null
+        : preparePendingAfterReply(this.$store, conversationId);
       if (!this.showMentions) {
         const copilotAcceptedMessage = this.getCopilotAcceptedMessage();
         const isOnWhatsApp =
@@ -884,11 +889,15 @@ export default {
         this.$emit('sent');
 
         // "Send and set as …": only move the ticket once the reply went out.
-        if (statusAfterSend && (await sending)) {
+        // A plain Send moves an open ticket to Pending.
+        if (!(await sending)) return;
+        if (statusAfterSend) {
           this.$store.dispatch('toggleStatus', {
             conversationId,
             status: statusAfterSend,
           });
+        } else {
+          pendingAfterReply?.();
         }
       }
     },
@@ -1000,18 +1009,22 @@ export default {
         return false;
       }
     },
+    async sendTemplateReply(messagePayload) {
+      const conversationId = this.currentChat.id;
+      const pendingAfterReply = preparePendingAfterReply(
+        this.$store,
+        conversationId
+      );
+      if (await this.sendMessage({ conversationId, ...messagePayload })) {
+        pendingAfterReply();
+      }
+    },
     async onSendWhatsAppReply(messagePayload) {
-      this.sendMessage({
-        conversationId: this.currentChat.id,
-        ...messagePayload,
-      });
+      this.sendTemplateReply(messagePayload);
       this.hideWhatsappTemplatesModal();
     },
     async onSendContentTemplateReply(messagePayload) {
-      this.sendMessage({
-        conversationId: this.currentChat.id,
-        ...messagePayload,
-      });
+      this.sendTemplateReply(messagePayload);
       this.hideContentTemplatesModal();
     },
     setReplyMode(mode = REPLY_EDITOR_MODES.REPLY) {
@@ -1195,6 +1208,7 @@ export default {
     },
     // Puts an AI draft in the reply box. Text the agent already typed stays below it;
     // an earlier copy that wasn't edited is replaced.
+    /* eslint-disable vue/next-tick-style -- the steps must run in order */
     async useAiDraft({ content, attachments }) {
       // Switching from a note to a reply first loads that reply's saved text.
       await this.$nextTick();
@@ -1243,6 +1257,7 @@ export default {
         message: this.message,
       };
     },
+    /* eslint-enable vue/next-tick-style */
     removeAttachment(attachments) {
       this.attachedFiles = attachments;
     },

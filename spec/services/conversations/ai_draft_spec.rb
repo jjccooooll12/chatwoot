@@ -37,6 +37,31 @@ describe Conversations::AiDraft do
     expect(draft.content_attributes['peach_ai_draft']).to include('points_id' => points.id, 'files_id' => files.id)
   end
 
+  context 'when the draft is sent from its private note' do
+    let(:draft_note) do
+      described_class.new(conversation, user).perform
+      Conversations::AiDraftNote.find(conversation, notes.first.id)
+    end
+
+    before do
+      stub_worker(worker_result.merge(draft: 'Hi there', previews: [], production_files: []))
+      stub_const('Conversations::AiDraftNote::OWNER_ID', user.id)
+      stub_const('Conversations::AiDraftNote::WIDGET_SENDER_ID', user.id)
+    end
+
+    it 'moves an open website chat to pending at once' do
+      draft_note.send_reply!(draft_note.review['version'])
+      expect(conversation.reload).to be_pending
+    end
+
+    it 'leaves a closed website chat closed' do
+      draft_note
+      conversation.resolved!
+      draft_note.send_reply!(draft_note.review['version'])
+      expect(conversation.reload).to be_resolved
+    end
+  end
+
   it 'replaces the raw files on a revision and keeps the previews when asked to' do
     described_class.new(conversation, user).perform
     draft, points, files = notes.to_a

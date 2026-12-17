@@ -34,11 +34,18 @@ class DashboardController < ActionController::Base
   before_action :ensure_installation_onboarding, only: [:index]
   before_action :render_hc_if_custom_domain, only: [:index]
   before_action :ensure_html_format
+  before_action :prevent_stale_page
   layout 'vueapp'
 
   def index; end
 
   private
+
+  # Phones reopen a closed tab from the browser's saved copy of this page, which kept starting
+  # days-old versions of the app. Without a saved copy they fetch the current one.
+  def prevent_stale_page
+    response.headers['Cache-Control'] = 'no-store'
+  end
 
   def ensure_html_format
     render json: { error: 'Please use API routes instead of dashboard routes for JSON requests' }, status: :not_acceptable if request.format.json?
