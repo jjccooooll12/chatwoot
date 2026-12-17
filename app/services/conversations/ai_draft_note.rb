@@ -112,8 +112,9 @@ class Conversations::AiDraftNote
     end
     state = {
       'version' => SecureRandom.uuid, 'draft' => result.fetch(:draft), 'public_id' => public_id,
-      'recipient' => recipient, 'points_id' => old_state['points_id'], 'files_id' => old_state['files_id']
-    }
+      'recipient' => recipient, 'points_id' => old_state['points_id'], 'files_id' => old_state['files_id'],
+      'preview_widths' => result[:keep_previews] ? old_state['preview_widths'] : result[:preview_widths]
+    }.compact
 
     @conversation.with_lock do
       raise Conflict unless public_id == latest_public_id
@@ -123,7 +124,7 @@ class Conversations::AiDraftNote
         validate_version!(expected_version)
       end
 
-      body = channel == EMAIL ? email_body(state['draft'], blobs) : display_body(state['draft'], blobs)
+      body = visible_body(state, blobs)
       content = "#{HEADING}\n\n#{body}"
       if note
         note.assign_attributes(content: content, content_attributes: note.content_attributes.merge(KEY => state))
@@ -167,12 +168,12 @@ class Conversations::AiDraftNote
 
       blobs = preview_blobs
       draft = state.fetch('draft')
-      visible_body = channel == EMAIL ? email_body(draft, blobs) : display_body(draft, blobs)
-      if version != 'legacy' && note.content != "#{HEADING}\n\n#{visible_body}"
+      body = visible_body(state, blobs)
+      if version != 'legacy' && note.content != "#{HEADING}\n\n#{body}"
         raise Conflict, 'The reply differs from the private note. Redraft it before sending.'
       end
 
-      text = channel == EMAIL ? visible_body : chat_body(draft, blobs)
+      text = channel == EMAIL ? body : chat_body(draft, blobs)
       sender_id = channel == WIDGET ? WIDGET_SENDER_ID : OWNER_ID
       sender = @conversation.account.users.find(sender_id)
       files = (channel == EMAIL ? [] : blobs) + reply_files
@@ -270,17 +271,24 @@ class Conversations::AiDraftNote
     raise Conflict, 'The draft preview references do not match its files.' unless markers == expected && !stray_marker
   end
 
-  def display_body(text, blobs)
+  def visible_body(state, blobs)
+    widths = state['preview_widths'] || {}
+    channel == EMAIL ? email_body(state['draft'], blobs, widths) : display_body(state['draft'], blobs, widths)
+  end
+
+  # widths: display width in px per preview number ({ '1' => 360 }), 640 when not given.
+  def display_body(text, blobs, widths = {})
     validate_markers!(text, blobs)
     text.gsub(PREVIEW_LINE) do
-      blob = blobs.fetch(Regexp.last_match(1).to_i - 1)
+      number = Regexp.last_match(1)
+      blob = blobs.fetch(number.to_i - 1)
       path = Rails.application.routes.url_helpers.rails_blob_path(blob, only_path: true)
-      "![](#{path}?cw_image_width=640px)"
+      "![](#{path}?cw_image_width=#{widths.fetch(number, 640)}px)"
     end
   end
 
-  def email_body(text, blobs)
-    content = display_body(text, blobs)
+  def email_body(text, blobs, widths = {})
+    content = display_body(text, blobs, widths)
     base_url = ENV.fetch('FRONTEND_URL', 'https://support.peach-labels.com').delete_suffix('/')
     content = content.gsub(%r{!\[\]\(/rails/active_storage/}, "![](#{base_url}/rails/active_storage/")
     content.split(/\n[ \t]*\n/).each_with_index.map do |paragraph, index|

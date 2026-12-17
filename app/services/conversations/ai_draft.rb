@@ -67,8 +67,9 @@ class Conversations::AiDraft
   def perform_draft(revision)
     review = Conversations::AiDraftNote.find(@conversation, revision.fetch('note_id')) if revision
     review&.validate_version!(revision.fetch('version'))
-    latest_public_id = public_messages.maximum(:id)
-    return 'empty' if latest_public_id.nil?
+    latest_public_id = public_messages.maximum(:id).to_i
+    # A draft on an order ticket can be revised before anything was sent or received.
+    return 'empty' if latest_public_id.zero? && review.nil?
 
     edit = review&.revision_context(revision.fetch('feedback'))
     result = request_agent(revision: edit, draft_files: review&.reply_files || [])

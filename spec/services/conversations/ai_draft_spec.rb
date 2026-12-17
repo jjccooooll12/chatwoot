@@ -91,6 +91,28 @@ describe Conversations::AiDraft do
     expect(files.reload).to be_present
   end
 
+  it 'revises and sends a draft posted on an order ticket with no public messages, at its own picture width' do
+    conversation.messages.destroy_all
+    channel = create(:channel_email, account: account)
+    conversation.update!(inbox: channel.inbox)
+    stub_const('Conversations::AiDraftNote::OWNER_ID', user.id)
+    posted = Conversations::AiDraftNote.new(conversation)
+    posted.write!(user: user, public_id: 0, result: {
+                    draft: "Hi Ana,\n\n[[PREVIEW1]]\n\nKind regards,\nLibero", keep_previews: false, preview_widths: { '1' => 360 }, points: [],
+                    production_files: [], attachments: [], previews: [{ io: StringIO.new(png), filename: 'a.png', content_type: 'image/png' }]
+                  })
+    expect(posted.note.content).to include('cw_image_width=360px')
+
+    stub_worker(worker_result.merge(previews: [], production_files: [], keep_previews: true, draft: "Hello Ana,\n\n[[PREVIEW1]]"))
+    revision = { 'note_id' => posted.note.id, 'version' => posted.review['version'], 'feedback' => 'Say hello' }
+    expect(described_class.new(conversation, user).perform(revision)).to eq('ready')
+
+    draft = Conversations::AiDraftNote.pending(conversation)
+    expect(draft.note.content).to include('Hello Ana', 'cw_image_width=360px')
+    draft.send_reply!(draft.review['version'])
+    expect(conversation.messages.where(private: false).last.content).to include('Hello Ana', 'cw_image_width=360px')
+  end
+
   describe 'a prompt' do
     let(:request) { { 'prompt' => 'Ask which size they want' } }
 
