@@ -178,7 +178,11 @@ const handleSeeOriginal = () => {
         "
       >
         <EmailMeta class="mb-2" />
-        <section ref="contentContainer" @click="onContentClick">
+        <section
+          ref="contentContainer"
+          class="[&_img]:cursor-zoom-in"
+          @click="onContentClick"
+        >
           <div
             :class="{
               'max-h-[400px] overflow-hidden relative':
@@ -298,12 +302,5 @@ const handleSeeOriginal = () => {
 // In RTL apps this forces email content LTR regardless of actual text.
 [dir='rtl'] .letter-render [dir='ltr'] {
   direction: inherit;
-}
-</style>
-
-<style scoped>
-/* FRESHDESK-SKIN: inline images open full-screen on click or tap. */
-:deep(img) {
-  cursor: zoom-in;
 }
 </style>

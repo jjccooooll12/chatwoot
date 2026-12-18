@@ -122,7 +122,7 @@ const handleSeeOriginal = () => {
           </span>
           <FormattedContent
             v-if="renderContent"
-            class="prose-editor"
+            class="prose-editor [&_img]:cursor-zoom-in"
             :content="renderContent"
             @click="onContentClick"
           />
@@ -144,6 +144,7 @@ const handleSeeOriginal = () => {
       <FormattedContent
         v-if="renderContent"
         :content="renderContent"
+        class="[&_img]:cursor-zoom-in"
         @click="onContentClick"
       />
       <TranslationToggle
@@ -177,12 +178,5 @@ const handleSeeOriginal = () => {
 <style>
 p:last-child {
   margin-bottom: 0;
-}
-</style>
-
-<style scoped>
-/* FRESHDESK-SKIN: inline images open full-screen on click or tap. */
-:deep(img) {
-  cursor: zoom-in;
 }
 </style>

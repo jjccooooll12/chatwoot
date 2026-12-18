@@ -195,12 +195,12 @@ onMounted(() => {
         @click="onClose"
       >
         <header
-          class="z-10 flex items-center justify-between w-full h-16 px-6 py-2 bg-n-background border-b border-n-weak"
+          class="z-10 flex items-center justify-between w-full h-16 px-6 py-2 bg-n-background border-b border-n-weak max-md:px-3"
           @click.stop
         >
           <div
             v-if="senderDetails"
-            class="flex items-center min-w-[15rem] shrink-0"
+            class="flex items-center min-w-[15rem] shrink-0 max-md:min-w-0 max-md:shrink"
           >
             <Avatar
               v-if="senderDetails.avatar"
@@ -227,7 +227,7 @@ onMounted(() => {
           </div>
 
           <div
-            class="flex-1 mx-2 px-2 truncate text-sm font-medium text-center text-n-slate-12"
+            class="flex-1 mx-2 px-2 truncate text-sm font-medium text-center text-n-slate-12 max-md:hidden"
           >
             <span v-dompurify-html="fileNameFromDataUrl" class="truncate" />
           </div>
@@ -237,6 +237,7 @@ onMounted(() => {
               v-if="isImage"
               icon="i-lucide-zoom-in"
               slate
+              class="max-md:hidden"
               ghost
               @click="onZoom(0.1)"
             />
@@ -244,6 +245,7 @@ onMounted(() => {
               v-if="isImage"
               icon="i-lucide-zoom-out"
               slate
+              class="max-md:hidden"
               ghost
               @click="onZoom(-0.1)"
             />
@@ -251,6 +253,7 @@ onMounted(() => {
               v-if="isImage"
               icon="i-lucide-rotate-ccw"
               slate
+              class="max-md:hidden"
               ghost
               @click="onRotate('counter-clockwise')"
             />
@@ -258,6 +261,7 @@ onMounted(() => {
               v-if="isImage"
               icon="i-lucide-rotate-cw"
               slate
+              class="max-md:hidden"
               ghost
               @click="onRotate('clockwise')"
             />
