@@ -65,8 +65,12 @@ const timeText = computed(() => {
   return `${dynamicTimeStrict(createdAt.value)} (${stamp}${zone})`;
 });
 
+// Agent replies are stored without from/to/cc addresses, so the header (name,
+// "replied via email" and the time) is shown whenever we know who wrote it,
+// the same as on the customer's emails.
 const showMeta = computed(
   () =>
+    displayName.value ||
     fromEmail.value[0] ||
     toEmail.value.length ||
     ccEmail.value.length ||
