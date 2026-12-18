@@ -9,6 +9,8 @@ import AttachmentChips from 'next/message/chips/AttachmentChips.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 import PrivateNoteMeta from 'next/message/bubbles/PrivateNoteMeta.vue';
 import { ATTACHMENT_TYPES, MESSAGE_TYPES } from '../../constants';
+import GalleryView from 'dashboard/components/widgets/conversation/components/GalleryView.vue';
+import { useInlineImageGallery } from 'dashboard/composables/useInlineImageGallery';
 import { useMessageContext } from '../../provider.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
 
@@ -20,7 +22,13 @@ const {
   isPrivate,
   isEmailInbox,
   sender,
+  id,
+  createdAt,
 } = useMessageContext();
+
+// FRESHDESK-SKIN: click or tap an inline image to see it full-screen.
+const { galleryAttachment, galleryList, onContentClick, closeGallery } =
+  useInlineImageGallery({ messageId: id, sender, createdAt });
 
 // A private note keeps whichever channel it was actually written under (its
 // own inbox, not necessarily the conversation's current one — a conversation
@@ -116,6 +124,7 @@ const handleSeeOriginal = () => {
             v-if="renderContent"
             class="prose-editor"
             :content="renderContent"
+            @click="onContentClick"
           />
           <TranslationToggle
             v-if="hasTranslations"
@@ -132,7 +141,11 @@ const handleSeeOriginal = () => {
       <span v-if="isEmpty" class="text-n-slate-11">
         {{ $t('CONVERSATION.NO_CONTENT') }}
       </span>
-      <FormattedContent v-if="renderContent" :content="renderContent" />
+      <FormattedContent
+        v-if="renderContent"
+        :content="renderContent"
+        @click="onContentClick"
+      />
       <TranslationToggle
         v-if="hasTranslations"
         class="-mt-3"
@@ -151,10 +164,25 @@ const handleSeeOriginal = () => {
       </template>
     </div>
   </BaseBubble>
+  <GalleryView
+    v-if="galleryAttachment"
+    show
+    :attachment="galleryAttachment"
+    :all-attachments="galleryList"
+    @close="closeGallery"
+    @update:show="closeGallery"
+  />
 </template>
 
 <style>
 p:last-child {
   margin-bottom: 0;
+}
+</style>
+
+<style scoped>
+/* FRESHDESK-SKIN: inline images open full-screen on click or tap. */
+:deep(img) {
+  cursor: zoom-in;
 }
 </style>

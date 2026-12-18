@@ -6,6 +6,7 @@ import { useAlert } from 'dashboard/composables';
 import { useStoreGetters } from 'dashboard/composables/store';
 import { useKeyboardEvents } from 'dashboard/composables/useKeyboardEvents';
 import { useImageZoom } from 'dashboard/composables/useImageZoom';
+import { useTouchZoom } from 'dashboard/composables/useTouchZoom';
 import { messageTimestamp } from 'shared/helpers/timeHelper';
 import { downloadFile } from '@chatwoot/utils';
 
@@ -64,6 +65,16 @@ const {
   onMouseLeave,
   resetZoomAndRotation,
 } = useImageZoom(imageRef);
+
+// FRESHDESK-SKIN: pinch, drag and double-tap zoom on phones.
+const { touchStyle, onTouchStart, onTouchMove, onTouchEnd, resetTouchZoom } =
+  useTouchZoom();
+
+const wrapperStyle = computed(() => ({
+  transform: [imageWrapperStyle.value.transform, touchStyle.value.transform]
+    .filter(Boolean)
+    .join(' '),
+}));
 
 const currentUser = computed(() => getters.getCurrentUser.value);
 const hasMoreThanOneAttachment = computed(
@@ -127,6 +138,7 @@ const onClickChangeAttachment = (attachment, index) => {
   activeImageIndex.value = index;
   setImageAndVideoSrc(attachment);
   resetZoomAndRotation();
+  resetTouchZoom();
 };
 
 const onClickDownload = async () => {
@@ -283,8 +295,8 @@ onMounted(() => {
           <div class="flex-1 flex items-center justify-center overflow-hidden">
             <div
               v-if="isImage"
-              :style="imageWrapperStyle"
-              class="flex items-center justify-center origin-center"
+              :style="wrapperStyle"
+              class="flex items-center justify-center origin-center touch-none"
               :class="{
                 // Adjust dimensions when rotated 90/270 degrees to maintain visibility
                 // and prevent image from overflowing container in different aspect ratios
@@ -292,6 +304,9 @@ onMounted(() => {
                   activeImageRotation % 180 !== 0,
                 'size-full': activeImageRotation % 180 === 0,
               }"
+              @touchstart="onTouchStart"
+              @touchmove="onTouchMove"
+              @touchend="onTouchEnd"
             >
               <img
                 ref="imageRef"

@@ -15,6 +15,8 @@ import AttachmentChips from 'next/message/chips/AttachmentChips.vue';
 import EmailMeta from './EmailMeta.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 
+import GalleryView from 'dashboard/components/widgets/conversation/components/GalleryView.vue';
+import { useInlineImageGallery } from 'dashboard/composables/useInlineImageGallery';
 import { useMessageContext } from '../../provider.js';
 import { MESSAGE_TYPES } from 'next/message/constants.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
@@ -26,7 +28,13 @@ const {
   messageType,
   sender,
   forceEmailExpanded,
+  id,
+  createdAt,
 } = useMessageContext();
+
+// FRESHDESK-SKIN: click or tap an inline image to see it full-screen.
+const { galleryAttachment, galleryList, onContentClick, closeGallery } =
+  useInlineImageGallery({ messageId: id, sender, createdAt });
 const { width: windowWidth } = useWindowSize();
 
 const displayName = computed(
@@ -170,7 +178,7 @@ const handleSeeOriginal = () => {
         "
       >
         <EmailMeta class="mb-2" />
-        <section ref="contentContainer">
+        <section ref="contentContainer" @click="onContentClick">
           <div
             :class="{
               'max-h-[400px] overflow-hidden relative':
@@ -259,6 +267,14 @@ const handleSeeOriginal = () => {
       </div>
     </div>
   </BaseBubble>
+  <GalleryView
+    v-if="galleryAttachment"
+    show
+    :attachment="galleryAttachment"
+    :all-attachments="galleryList"
+    @close="closeGallery"
+    @update:show="closeGallery"
+  />
 </template>
 
 <style lang="scss">
@@ -282,5 +298,12 @@ const handleSeeOriginal = () => {
 // In RTL apps this forces email content LTR regardless of actual text.
 [dir='rtl'] .letter-render [dir='ltr'] {
   direction: inherit;
+}
+</style>
+
+<style scoped>
+/* FRESHDESK-SKIN: inline images open full-screen on click or tap. */
+:deep(img) {
+  cursor: zoom-in;
 }
 </style>
