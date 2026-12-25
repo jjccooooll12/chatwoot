@@ -113,6 +113,24 @@ describe Conversations::AiDraft do
     expect(conversation.messages.where(private: false).last.content).to include('Hello Ana', 'cw_image_width=360px')
   end
 
+  it 'puts no backslashes on a list right under its intro line, in the note and in the email' do
+    conversation.update!(inbox: create(:channel_email, account: account).inbox)
+    stub_const('Conversations::AiDraftNote::OWNER_ID', user.id)
+    draft = "Hello Ana,\n\nOption A, per label:\n- 50 pieces: $72\n- 100 pieces: $120\nThese are totals.\n\nKind regards,\nLibero"
+    stub_worker(worker_result.merge(draft: draft, previews: [], production_files: []))
+    described_class.new(conversation, user).perform
+
+    body = "Hello Ana,\n\n\\\nOption A, per label:\n\n- 50 pieces: $72\n- 100 pieces: $120\n\n\\\nThese are totals.\n\n\\\nKind regards,\\\nLibero"
+    note = Conversations::AiDraftNote.pending(conversation)
+    expect(note.note.content).to eq("#{Conversations::AiDraftNote::HEADING}\n\n#{body}")
+    note.send_reply!(note.review['version'])
+    sent = conversation.messages.where(private: false).last.content
+    expect(sent).to eq(body)
+    html = ChatwootMarkdownRenderer.new(sent).render_message
+    expect(html).to include('<li>')
+    expect(html).not_to include('\\')
+  end
+
   describe 'a prompt' do
     let(:request) { { 'prompt' => 'Ask which size they want' } }
 

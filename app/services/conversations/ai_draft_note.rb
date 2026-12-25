@@ -291,9 +291,8 @@ class Conversations::AiDraftNote
     content = display_body(text, blobs, widths)
     base_url = ENV.fetch('FRONTEND_URL', 'https://support.peach-labels.com').delete_suffix('/')
     content = content.gsub(%r{!\[\]\(/rails/active_storage/}, "![](#{base_url}/rails/active_storage/")
-    content.split(/\n[ \t]*\n/).each_with_index.map do |paragraph, index|
-      lines = paragraph.lines.map(&:rstrip)
-      list = lines.all? { |line| LIST_ITEM.match?(line) }
+    email_blocks(content).each_with_index.map do |lines, index|
+      list = LIST_ITEM.match?(lines.first)
       if !list && lines[0...-1].any? { |line| line.match?(%r{https?://\S+\z}) }
         raise Conflict, 'Put web links on their own paragraphs.'
       end
@@ -307,6 +306,15 @@ class Conversations::AiDraftNote
                   end
       separator + lines.join(list ? "\n" : "\\\n")
     end.join
+  end
+
+  # A list right under its intro line is a block of its own: a hard line break before or inside a list
+  # shows up as a "\" in the email.
+  def email_blocks(content)
+    content.split(/\n[ \t]*\n/).flat_map do |paragraph|
+      lines = paragraph.lines.map(&:rstrip).reject(&:empty?)
+      lines.slice_when { |before, after| LIST_ITEM.match?(before) != LIST_ITEM.match?(after) }.to_a
+    end
   end
 
   def chat_body(text, blobs)
