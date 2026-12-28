@@ -131,6 +131,30 @@ describe Conversations::AiDraft do
     expect(html).not_to include('\\')
   end
 
+  it 'drops line break markers the agent typed itself' do
+    conversation.update!(inbox: create(:channel_email, account: account).inbox)
+    draft = "Hello Ana,\\\n\n\\\nHere is the answer. \\\\\n\nKind regards,\\\nLibero\\"
+    stub_worker(worker_result.merge(draft: draft, previews: [], production_files: []))
+    described_class.new(conversation, user).perform
+
+    note = Conversations::AiDraftNote.pending(conversation)
+    expect(note.review['draft']).not_to include('\\')
+    expect(note.note.content).to end_with("Hello Ana,\n\n\\\nHere is the answer.\n\n\\\nKind regards,\\\nLibero")
+  end
+
+  it 'never shows a backslash, whatever kind of block the draft holds' do
+    conversation.update!(inbox: create(:channel_email, account: account).inbox)
+    ['1) One', '1. One', '- One', '+ One', '> Quoted', '# Title', '---', '```'].each do |line|
+      draft = "Hello,\n\nAnswers:\n#{line}\n#{line}\n\n#{line}\n\nKind regards,\nLibero"
+      stub_worker(worker_result.merge(draft: draft, previews: [], production_files: []))
+      described_class.new(conversation, user).perform
+      # Plain CommonMark, without the renderer's own guard.
+      html = CommonMarker.render_html(conversation.messages.where(private: true).order(:id).to_a.reverse
+                                                  .find { |message| message.content_attributes['peach_ai_draft'] }.content)
+      expect(html).not_to include('\\'), "backslash next to #{line}"
+    end
+  end
+
   describe 'a prompt' do
     let(:request) { { 'prompt' => 'Ask which size they want' } }
 

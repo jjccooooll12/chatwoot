@@ -77,6 +77,21 @@ RSpec.describe ChatwootMarkdownRenderer do
       expect(rendered_message).to be_html_safe
     end
 
+    context 'with stray line break markers' do
+      {
+        "Kind regards,\\\\\nLibero" => "<p>Kind regards,<br />\nLibero</p>\n",
+        "Prices:\\\n- One\\\n- Two" => "<p>Prices:</p>\n<ul>\n<li>One</li>\n<li>Two</li>\n</ul>\n",
+        "Hi\n\n\\\n1) One" => "<p>Hi</p>\n<ol>\n<li>One</li>\n</ol>\n",
+        "Hi\n\n\\\nKind regards,\\\nLibero" => "<p>Hi</p>\n<p><br />\nKind regards,<br />\nLibero</p>\n",
+        'A\\B and `C\\`' => "<p>A\\B and <code>C\\</code></p>\n"
+      }.each do |markdown, html|
+        it "renders #{markdown.inspect} without them" do
+          expect(described_class.new(markdown).render_message.to_s).to eq(html)
+          expect(Messages::MarkdownRendererService.new(markdown, 'Channel::Email').render).to eq(html)
+        end
+      end
+    end
+
     context 'with bare URLs' do
       let(:markdown_content) { 'Visit https://example.com for details' }
 

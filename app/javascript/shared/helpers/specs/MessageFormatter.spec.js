@@ -164,6 +164,24 @@ After`;
     });
   });
 
+  describe('stray line break markers', () => {
+    it.each([
+      ['Kind regards,\\\\\nLibero', '<p>Kind regards,<br />\nLibero</p>'],
+      [
+        'Prices:\\\n- One\\\n- Two',
+        '<p>Prices:</p>\n<ul>\n<li>One</li>\n<li>Two</li>\n</ul>',
+      ],
+      ['Hi\n\n\\\n1) One', '<p>Hi</p>\n\n<ol>\n<li>One</li>\n</ol>'],
+      [
+        'Hi\n\n\\\nKind regards,\\\nLibero',
+        '<p>Hi</p>\n<p><br />\nKind regards,<br />\nLibero</p>',
+      ],
+      ['A\\B and `C\\`', '<p>A\\B and <code>C\\</code></p>'],
+    ])('renders %j without them', (message, html) => {
+      expect(new MessageFormatter(message).formattedMessage.trim()).toBe(html);
+    });
+  });
+
   describe('#sanitize', () => {
     it('sanitizes markup and removes all unnecessary elements', () => {
       const message =

@@ -17,7 +17,33 @@ class BaseMarkdownRenderer < CommonMarker::HtmlRenderer
     super
   end
 
+  # FRESHDESK-SKIN: a "\" at the end of a line is a line break marker. When the markdown around it keeps it
+  # from being one (typed twice, or right above a list), the customer would see it, so it is dropped.
+  STRAY_BACKSLASH = /\s*\\+\s*\z/
+
+  def text(node)
+    return super unless stray_backslash?(node)
+
+    out(escape_html(node.string_content.sub(STRAY_BACKSLASH, '')))
+  end
+
+  def softbreak(node)
+    stray_backslash?(node.previous) ? linebreak(node) : super
+  end
+
+  def paragraph(node)
+    only = node.first_child
+    return if only && only.next.nil? && stray_backslash?(only) && only.string_content.sub(STRAY_BACKSLASH, '').empty?
+
+    super
+  end
+
   private
+
+  def stray_backslash?(node)
+    node&.type == :text && node.string_content.match?(STRAY_BACKSLASH) &&
+      [nil, :softbreak, :linebreak].include?(node.next&.type)
+  end
 
   def extract_img_attributes(node)
     [

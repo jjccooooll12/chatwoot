@@ -13,7 +13,12 @@ class Conversations::AiDraftNote
   CHANNELS = [EMAIL, WIDGET, 'Channel::TwilioSms', WHATSAPP].freeze
   OWNER_ID = 1
   WIDGET_SENDER_ID = 5
-  LIST_ITEM = /\A[ \t]*(?:[-*\u2022]|\d+\.)[ \t]+/
+  # Lines that start a block of their own in markdown: a list item, quote, heading or rule.
+  # A hard line break next to one of them shows up as a "\".
+  LIST_ITEM = /\A[ \t]*(?:(?:[-*+\u2022]|\d+[.)])[ \t]+|>|[#]{1,6}[ \t]|(?:-{3,}|\*{3,}|_{3,})[ \t]*\z)/
+  # The agent sometimes types the line break markers itself; this class adds them where they are needed.
+  # A code fence has no use in a reply, and the markers after one would show up as text.
+  TYPED_MARKER = /^[ \t]*(?:```|~~~).*\n?|[ \t]*\\+[ \t\r]*$/
   PREVIEW_LINE = /^\[\[PREVIEW(\d+)\]\]$/
 
   class Conflict < StandardError; end
@@ -87,7 +92,7 @@ class Conversations::AiDraftNote
     blobs = images + result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
     points = result.fetch(:points).map { |point| "- #{point}" }.join("\n")
     quoted = prompt.lines.map { |line| "> #{line.chomp}" }.join("\n")
-    content = [ANSWER_HEADING, quoted, display_body(result.fetch(:answer), images), points.presence].compact.join("\n\n")
+    content = [ANSWER_HEADING, quoted, display_body(result.fetch(:answer).gsub(TYPED_MARKER, ''), images), points.presence].compact.join("\n\n")
     Messages::MessageBuilder.new(user, @conversation, content: content, private: true, message_type: 'outgoing')
                             .perform(reused_attachments: blobs)
   ensure
@@ -96,6 +101,7 @@ class Conversations::AiDraftNote
 
   def write!(user:, result:, public_id:, expected_version: nil)
     old_state = note ? review : {}
+    draft = result.fetch(:draft).gsub(TYPED_MARKER, '')
     uploaded = []
     blobs = if result.fetch(:keep_previews)
               preview_blobs
@@ -111,7 +117,7 @@ class Conversations::AiDraftNote
       ActiveStorage::Blob.create_and_upload!(**file).tap { |blob| uploaded << blob }
     end
     state = {
-      'version' => SecureRandom.uuid, 'draft' => result.fetch(:draft), 'public_id' => public_id,
+      'version' => SecureRandom.uuid, 'draft' => draft, 'public_id' => public_id,
       'recipient' => recipient, 'points_id' => old_state['points_id'], 'files_id' => old_state['files_id'],
       'preview_widths' => result[:keep_previews] ? old_state['preview_widths'] : result[:preview_widths]
     }.compact
