@@ -45,6 +45,20 @@ class ConversationApi extends ApiClient {
     });
   }
 
+  checkProductionUpload(conversationId, payload) {
+    return axios.post(
+      `${this.url}/${conversationId}/production_upload/check`,
+      payload
+    );
+  }
+
+  startProductionUpload(conversationId, payload) {
+    return axios.post(
+      `${this.url}/${conversationId}/production_upload`,
+      payload
+    );
+  }
+
   getUnreadCounts() {
     return axios.get(`${this.url}/unread_counts`);
   }

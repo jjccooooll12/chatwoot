@@ -5,6 +5,8 @@ import BaseBubble from 'next/message/bubbles/Base.vue';
 import Avatar from 'next/avatar/Avatar.vue';
 import FormattedContent from './FormattedContent.vue';
 import AiDraftReview from './AiDraftReview.vue';
+import ProductionUpload from './ProductionUpload.vue';
+import { productionFiles } from 'dashboard/helper/productionFiles';
 import AttachmentChips from 'next/message/chips/AttachmentChips.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 import PrivateNoteMeta from 'next/message/bubbles/PrivateNoteMeta.vue';
@@ -42,6 +44,17 @@ const isAiDraft = computed(
   () =>
     isPrivate.value &&
     (review.value || content.value?.startsWith('**AI draft for review**\n\n'))
+);
+
+// The raw 300 DPI files of a PRODUCTION FILE note can go straight to their order.
+const uploadableFiles = computed(() =>
+  isPrivate.value
+    ? productionFiles(
+        content.value,
+        attachments.value,
+        contentAttributes.value?.peachProduction
+      )
+    : []
 );
 
 // A draft shows its pictures inside the text; only the files sent along with it get a chip.
@@ -134,6 +147,10 @@ const handleSeeOriginal = () => {
           />
           <AttachmentChips :attachments="visibleAttachments" class="gap-2" />
           <AiDraftReview v-if="isAiDraft" :review="review" />
+          <ProductionUpload
+            v-if="uploadableFiles.length"
+            :files="uploadableFiles"
+          />
         </div>
       </div>
     </div>
@@ -155,6 +172,10 @@ const handleSeeOriginal = () => {
       />
       <AttachmentChips :attachments="visibleAttachments" class="gap-2" />
       <AiDraftReview v-if="isAiDraft" :review="review" />
+      <ProductionUpload
+        v-if="uploadableFiles.length"
+        :files="uploadableFiles"
+      />
       <template v-if="isTemplate">
         <div
           v-if="contentAttributes.submittedEmail"

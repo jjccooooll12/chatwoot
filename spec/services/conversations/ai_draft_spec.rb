@@ -79,6 +79,14 @@ describe Conversations::AiDraft do
       .to have_been_made
   end
 
+  it 'keeps what the agent knows about a raw file on its note' do
+    specs = { 'order' => '261230004-01', 'denier' => 50 }
+    stub_worker(worker_result.merge(production_files: [{ filename: 'brand_50x20mm.png', data: encoded, specs: specs }]))
+    described_class.new(conversation, user).perform
+
+    expect(notes.last.content_attributes['peach_production']).to eq('files' => [{ 'name' => 'brand_50x20mm.png', 'specs' => specs }])
+  end
+
   it 'keeps the current raw files when a revision has none' do
     described_class.new(conversation, user).perform
     draft, _points, files = notes.to_a

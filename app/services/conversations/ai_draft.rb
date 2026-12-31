@@ -193,6 +193,7 @@ class Conversations::AiDraft
       raise 'AI draft worker returned an invalid production file'
     end
 
-    { io: StringIO.new(data), filename: filename, content_type: content_type }
+    specs = file['specs'].is_a?(Hash) ? file['specs'] : {}
+    { io: StringIO.new(data), filename: filename, content_type: content_type, metadata: { 'production_specs' => specs } }
   end
 end

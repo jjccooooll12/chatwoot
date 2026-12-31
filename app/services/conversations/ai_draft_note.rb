@@ -89,11 +89,13 @@ class Conversations::AiDraftNote
   # The agent's reply to whoever used the Prompt button, when no customer reply was needed.
   def write_answer!(user:, prompt:, result:)
     images = result.fetch(:previews).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
-    blobs = images + result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
+    files = result.fetch(:production_files).map { |file| ActiveStorage::Blob.create_and_upload!(**file) }
+    blobs = images + files
     points = result.fetch(:points).map { |point| "- #{point}" }.join("\n")
     quoted = prompt.lines.map { |line| "> #{line.chomp}" }.join("\n")
     content = [ANSWER_HEADING, quoted, display_body(result.fetch(:answer).gsub(TYPED_MARKER, ''), images), points.presence].compact.join("\n\n")
-    Messages::MessageBuilder.new(user, @conversation, content: content, private: true, message_type: 'outgoing')
+    Messages::MessageBuilder.new(user, @conversation, { content: content, private: true, message_type: 'outgoing',
+                                                        content_attributes: production_attributes(files) })
                             .perform(reused_attachments: blobs)
   ensure
     blobs&.each { |blob| blob.purge_later unless blob.attachments.exists? }
@@ -266,8 +268,17 @@ class Conversations::AiDraftNote
     return id if blobs.empty?
 
     @conversation.messages.where(private: true, message_type: :outgoing).find_by(id: id)&.destroy!
-    Messages::MessageBuilder.new(user, @conversation, content: FILES_HEADING, private: true, message_type: 'outgoing')
+    Messages::MessageBuilder.new(user, @conversation, { content: FILES_HEADING, private: true, message_type: 'outgoing',
+                                                        content_attributes: production_attributes(blobs) })
                             .perform(reused_attachments: blobs).id
+  end
+
+  # The files that get the "Upload & send to 2A" button, each with what the agent knows about it.
+  def production_attributes(blobs)
+    return {} if blobs.empty?
+
+    files = blobs.map { |blob| { 'name' => blob.filename.to_s, 'specs' => blob.metadata['production_specs'] || {} } }
+    { Conversations::ProductionUpload::KEY => { 'files' => files } }
   end
 
   def validate_markers!(text, blobs)

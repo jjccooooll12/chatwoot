@@ -165,6 +165,9 @@ Rails.application.routes.draw do
                 post :revise
                 post :send_reply
               end
+              resource :production_upload, only: [:create] do
+                post :check
+              end
             end
             member do
               post :mute
