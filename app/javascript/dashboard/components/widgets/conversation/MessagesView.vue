@@ -2,6 +2,7 @@
 import { inject, ref, provide, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 // composable
+import { useAlert } from 'dashboard/composables';
 import { useLabelSuggestions } from 'dashboard/composables/useLabelSuggestions';
 import { useSnakeCase } from 'dashboard/composables/useTransformKeys';
 import { useIsMobile } from 'dashboard/composables/useIsMobile';
@@ -28,6 +29,7 @@ import inboxMixin, { INBOX_FEATURES } from 'shared/mixins/inboxMixin';
 // utils
 import { emitter } from 'shared/helpers/mitt';
 import { getTypingUsersText } from '../../../helper/commons';
+import { isChatAgentStopped } from '../../../helper/chatAgent';
 import { calculateScrollTop } from './helpers/scrollTopCalculationHelper';
 import {
   calculateTopAlignedScrollTop,
@@ -235,6 +237,23 @@ export default {
     // chat - hides itself again once the conversation is actually on the
     // email inbox (isAnEmailChannel), same as the web-widget case already
     // does implicitly (isAWebWidgetInbox goes false once switched).
+    chatAgentStopped() {
+      return isChatAgentStopped(this.currentChat);
+    },
+    chatAgentLabel() {
+      return this.$t(
+        this.chatAgentStopped
+          ? 'CHAT_LIST.FRESHDESK_DETAIL.CHAT_AGENT.PLAY'
+          : 'CHAT_LIST.FRESHDESK_DETAIL.CHAT_AGENT.STOP'
+      );
+    },
+    chatAgentTitle() {
+      return this.$t(
+        this.chatAgentStopped
+          ? 'CHAT_LIST.FRESHDESK_DETAIL.CHAT_AGENT.PLAY_HINT'
+          : 'CHAT_LIST.FRESHDESK_DETAIL.CHAT_AGENT.STOP_HINT'
+      );
+    },
     canSendAsEmail() {
       return (
         !this.isAnEmailChannel &&
@@ -401,6 +420,27 @@ export default {
   },
 
   methods: {
+    async toggleChatAgent() {
+      const { id, messages, custom_attributes: attributes } = this.currentChat;
+      const stop = !this.chatAgentStopped;
+      await this.$store.dispatch('updateCustomAttributes', {
+        conversationId: id,
+        customAttributes: {
+          ...attributes,
+          chat_agent_stopped: stop,
+          ...(!stop && {
+            chat_agent_resumed_after: Math.max(
+              0,
+              ...messages.map(message => message.id)
+            ),
+          }),
+        },
+      });
+      // The store action swallows request errors: say so if nothing changed.
+      if (this.currentChat.id === id && this.chatAgentStopped !== stop) {
+        useAlert(this.$t('CHAT_LIST.FRESHDESK_DETAIL.CHAT_AGENT.FAILED'));
+      }
+    },
     async fetchSuggestions() {
       // start empty, this ensures that the label suggestions are not shown
       this.labelSuggestions = [];
@@ -1049,6 +1089,25 @@ export default {
                 />
               </button>
               <button
+                v-if="isAWebWidgetInbox"
+                type="button"
+                class="grid size-10 shrink-0 place-content-center rounded-full"
+                :class="
+                  chatAgentStopped
+                    ? 'bg-fd-primary text-white'
+                    : 'bg-n-ruby-3 text-n-ruby-11 active:bg-n-ruby-4'
+                "
+                :aria-label="chatAgentTitle"
+                @click="toggleChatAgent"
+              >
+                <span
+                  :class="
+                    chatAgentStopped ? 'i-lucide-play' : 'i-lucide-square'
+                  "
+                  class="size-5"
+                />
+              </button>
+              <button
                 v-if="canSendAsEmail"
                 type="button"
                 class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1.5 rounded-full bg-n-slate-3 px-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
@@ -1141,6 +1200,26 @@ export default {
                     class="size-3.5"
                   />
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.AI_DRAFT.PROMPT') }}
+                </button>
+                <button
+                  v-if="isAWebWidgetInbox"
+                  type="button"
+                  class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold shadow-sm"
+                  :class="
+                    chatAgentStopped
+                      ? 'border-fd-primary bg-fd-primary text-white hover:opacity-90'
+                      : 'border-n-ruby-6 bg-n-ruby-3 text-n-ruby-11 hover:bg-n-ruby-4'
+                  "
+                  :title="chatAgentTitle"
+                  @click="toggleChatAgent"
+                >
+                  <span
+                    :class="
+                      chatAgentStopped ? 'i-lucide-play' : 'i-lucide-square'
+                    "
+                    class="size-3.5"
+                  />
+                  {{ chatAgentLabel }}
                 </button>
                 <button
                   v-if="canSendAsEmail"

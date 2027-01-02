@@ -84,6 +84,13 @@
     "FRESHDESK_DETAIL": {
       "ACTIVITIES": "Activities",
       "AGENT": "Agent",
+      "CHAT_AGENT": {
+        "STOP": "Stop",
+        "PLAY": "Play",
+        "STOP_HINT": "Stop the chat agent and take over",
+        "PLAY_HINT": "Let the chat agent answer again",
+        "FAILED": "The chat agent could not be changed. Please try again."
+      },
       "AI_DRAFT": {
         "BUTTON": "AI Draft",
         "RUNNING": "Drafting…",
