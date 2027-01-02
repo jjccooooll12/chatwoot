@@ -1027,13 +1027,17 @@ export default {
             <div class="flex gap-2">
               <button
                 type="button"
-                class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1 rounded-full bg-n-slate-3 px-2 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                class="inline-flex h-10 items-center justify-center gap-1 rounded-full bg-n-slate-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                :class="
+                  isAWebWidgetInbox ? 'w-10 shrink-0' : 'min-w-0 flex-auto px-2'
+                "
+                :aria-label="$t('CHAT_LIST.FRESHDESK_DETAIL.NOTE')"
                 @click="startCompose('NOTE')"
               >
                 <span
                   class="i-lucide-file-text size-4 shrink-0 text-fd-muted"
                 />
-                <span class="truncate">
+                <span v-if="!isAWebWidgetInbox" class="truncate">
                   {{ $t('CHAT_LIST.FRESHDESK_DETAIL.NOTE') }}
                 </span>
               </button>
@@ -1110,13 +1114,17 @@ export default {
               <button
                 v-if="canSendAsEmail"
                 type="button"
-                class="inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1.5 rounded-full bg-n-slate-3 px-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                class="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-n-slate-3 text-sm font-medium text-fd-text active:bg-n-slate-4"
+                :class="
+                  isAWebWidgetInbox ? 'w-10 shrink-0' : 'min-w-0 flex-auto px-3'
+                "
+                :aria-label="$t('CHAT_LIST.FRESHDESK_DETAIL.SEND_EMAIL.BUTTON')"
                 @click="openSendAsEmailDialog"
               >
                 <span
                   class="i-lucide-send-horizontal size-4 shrink-0 text-fd-muted"
                 />
-                <span class="truncate">
+                <span v-if="!isAWebWidgetInbox" class="truncate">
                   {{
                     $t('CHAT_LIST.FRESHDESK_DETAIL.SEND_EMAIL.MOBILE_BUTTON')
                   }}
